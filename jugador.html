@@ -68,6 +68,8 @@
         .carton-cell.free { background: #fef3c7 !important; border-color: var(--gold) !important; font-size: 0.6em; cursor: default; }
         .carton-cell.patron-cell { border: 2px dashed var(--warning); background: #fef9e7; }
         .carton-cell.disponible { border-color: var(--gold) !important; box-shadow: 0 0 6px rgba(255,183,3,0.6); }
+        .carton-cell.desmarcando { animation: shakeCell 0.4s; }
+        @keyframes shakeCell { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);} }
         .acciones-jugador { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
         .chat-status { text-align: center; font-size: 0.7em; margin-top: 5px; padding: 5px; border-radius: 8px; }
         .chat-status.bloqueado { color: var(--text-gray); }
@@ -95,6 +97,8 @@
         .modal-overlay.active { display: flex; }
         .modal-content { background: var(--card-bg); padding: 25px; border-radius: 16px; text-align: center; width: 100%; max-width: 500px; max-height: 85vh; overflow-y: auto; border: 2px solid var(--gold); }
         .modal-content h2 { color: var(--gold); margin-bottom: 12px; font-size: 1.1em; }
+        .modal-content.anuncio { border-color: var(--success); animation: anuncioPop 0.4s; }
+        @keyframes anuncioPop { 0%{transform:scale(0.7);opacity:0;} 100%{transform:scale(1);opacity:1;} }
         .modal-buttons { display: flex; gap: 10px; margin-top: 15px; } .modal-buttons .btn { flex: 1; }
         .miniruleta-container { display: flex; flex-direction: column; gap: 10px; }
         .miniruleta-letra { background: var(--primary); color: white; padding: 8px; border-radius: 8px 8px 0 0; font-weight: bold; font-size: 1.1em; text-align: center; }
@@ -110,11 +114,36 @@
         .loading-screen .icon { font-size: 4em; animation: float 3s ease-in-out infinite; }
         @keyframes float { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-12px);} }
         .loading-screen h2 { color: var(--gold); margin-top: 15px; }
+
+        /* ===== AVISOS EN TIEMPO REAL ===== */
+        .aviso-global {
+            display: none; position: fixed; top: 0; left: 0; right: 0;
+            z-index: 600; padding: 14px 18px; text-align: center;
+            font-weight: 900; font-size: 1.05em; letter-spacing: 1px;
+            color: white; box-shadow: 0 6px 25px rgba(0,0,0,0.5);
+            animation: avisoSlide 0.4s ease-out;
+        }
+        .aviso-global.show { display: block; }
+        .aviso-global.cronometro { background: linear-gradient(135deg, #dc2626, #991b1b); }
+        .aviso-global.pausa { background: linear-gradient(135deg, #f59e0b, #b45309); color: #1e293b; }
+        @keyframes avisoSlide { from{transform:translateY(-100%);} to{transform:translateY(0);} }
+        .aviso-global .aviso-sub { font-size: 0.6em; font-weight: 600; opacity: 0.9; letter-spacing: 0; }
+
         @media (max-width: 380px) { .carton-cell { font-size: 0.65em; } .chat-panel { width: 260px; } .miniruleta-numeros { grid-template-columns: repeat(4, 1fr); } }
     </style>
 </head>
 <body>
-    <div class="container">
+    <!-- AVISOS GLOBALES EN TIEMPO REAL -->
+    <div class="aviso-global cronometro" id="avisoCronometro">
+        <div id="avisoCronometroTexto">⏳ EMPIEZA EN 00:00</div>
+        <div class="aviso-sub">¡Prepárate!</div>
+    </div>
+    <div class="aviso-global pausa" id="avisoPausa">
+        <div>⏸️ PAUSA</div>
+        <div class="aviso-sub">Espera instrucciones del administrador</div>
+    </div>
+
+    <div class="container" id="containerPrincipal">
         <div class="header-fijo">
             <div class="header-top">
                 <h1>🎱 BINGO</h1>
@@ -165,8 +194,9 @@
     </div>
     <div class="modal-overlay" id="modalConfirmar"><div class="modal-content"><h2>🎉 ¿Confirmar BINGO?</h2><p id="modalConfirmarTexto">Máximo 2 intentos.</p><div class="modal-buttons"><button class="btn btn-success" onclick="confirmarBingo()">✅ Sí</button><button class="btn btn-danger" onclick="cerrarModal('modalConfirmar')">❌ No</button></div></div></div>
     <div class="modal-overlay" id="modalGanador"><div class="modal-content"><h2>🏆 ¡GANASTE!</h2><p id="ganadorMensaje"></p><button class="btn btn-primary" onclick="cerrarModal('modalGanador')">🎉 Cerrar</button></div></div>
-    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><p>Has cantado bingo 2 veces sin cumplir el patrón.</p><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
+    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><p>Has cometido 2 errores.</p><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
     <div class="modal-overlay" id="modalPartidaTerminada"><div class="modal-content"><h2>🏁 Partida Terminada</h2><p id="partidaTerminadaMensaje"></p><button class="btn btn-primary" onclick="limpiarParaNuevaPartida()">🔄 Nueva Partida</button></div></div>
+    <div class="modal-overlay" id="modalAnuncio"><div class="modal-content anuncio"><h2 id="anuncioTitulo">🚀 ¡LA PARTIDA COMIENZA!</h2><p id="anuncioTexto">Atento a los números</p><button class="btn btn-primary" onclick="cerrarModal('modalAnuncio')">ENTENDIDO</button></div></div>
     <div class="toast" id="toast"></div>
 
     <script>
@@ -189,6 +219,7 @@
         let miNombre = JUGADOR_NOMBRE, misCartones = [], cantadosSet = new Set(), patronActual = [];
         let juegoConectado = false, vistaActual = 'vertical', chatDesbloqueado = false, erroresBingo = 0, eliminado = false;
         let ultimoGanadoresCount = 0, miBingoEnviado = false, idsMensajesVistos = new Set();
+        let ultimoCronometro = null, partidaIniciadaAntes = false, enPausaAntes = false, cronometroActivo = false;
         let canalPartida = null, canalBingos = null, canalChat = null, canalDesbloqueos = null;
         var audioContext = null;
         var audioInicializado = false;
@@ -207,6 +238,24 @@
                 oscillator.connect(gainNode); gainNode.connect(audioContext.destination);
                 oscillator.frequency.value = 880; oscillator.type = 'sine'; gainNode.gain.value = 0.3;
                 oscillator.start(); setTimeout(function() { oscillator.stop(); }, 200);
+            } catch(e) {}
+        }
+
+        function reproducirSonidoAnuncio() {
+            if (!audioInicializado) return;
+            try {
+                var notas = [523.25, 659.25, 783.99, 1046.50];
+                notas.forEach(function(freq, i) {
+                    setTimeout(function() {
+                        var osc = audioContext.createOscillator();
+                        var gain = audioContext.createGain();
+                        osc.connect(gain); gain.connect(audioContext.destination);
+                        osc.frequency.value = freq; osc.type = 'triangle';
+                        gain.gain.setValueAtTime(0.2, audioContext.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.3);
+                        osc.start(); osc.stop(audioContext.currentTime + 0.3);
+                    }, i * 120);
+                });
             } catch(e) {}
         }
 
@@ -289,12 +338,39 @@
         function toggleCelda(cell) {
             if (cell.classList.contains('free')) return;
             if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
+            if (enPausaAntes) { mostrarToast('⏸️ Partida en pausa', 'warning'); return; }
             const valor = Number(cell.dataset.valor);
+
+            // Si ya está marcada → intentar desmarcar
+            if (cell.classList.contains('marked')) {
+                const indice = parseInt(cell.dataset.indice);
+                if (patronActual[indice]) {
+                    mostrarToast('🎯 El ' + valor + ' es parte del patrón, no lo puedes desmarcar', 'error');
+                    cell.classList.add('desmarcando');
+                    setTimeout(function() { cell.classList.remove('desmarcando'); }, 400);
+                    return;
+                }
+                const confirmar = confirm('¿Desmarcar el ' + valor + '?\n\n⚠️ Esto cuenta como error (' + (erroresBingo + 1) + '/2).');
+                if (!confirmar) return;
+                cell.classList.remove('marked');
+                erroresBingo++;
+                actualizarIndicadorErrores();
+                if (erroresBingo >= 2) {
+                    eliminado = true;
+                    actualizarIndicadorErrores();
+                    document.getElementById('modalEliminado').classList.add('active');
+                } else {
+                    mostrarToast('❌ ' + valor + ' desmarcado (error ' + erroresBingo + '/2)', 'error');
+                }
+                return;
+            }
+
+            // Si no está marcada → verificar que se haya cantado
             if (!cantadosSet.has(valor)) {
                 mostrarToast('⏳ El ' + valor + ' aún no ha salido', 'warning');
                 return;
             }
-            cell.classList.toggle('marked');
+            cell.classList.add('marked');
         }
 
         function marcarNumeroEnCartones(numero) {
@@ -327,11 +403,13 @@
             const btnBingo = document.getElementById('btnCantarBingo');
             if (eliminado) { indicador.textContent = '❌ ELIMINADO'; indicador.className = 'errores-indicator eliminado'; btnBingo.disabled = true; }
             else if (erroresBingo === 0) { indicador.textContent = '✅ 0/2 errores'; indicador.className = 'errores-indicator clean'; btnBingo.disabled = false; }
-            else { indicador.textContent = '⚠️ 1/2 errores'; indicador.className = 'errores-indicator warning'; btnBingo.disabled = false; }
+            else { indicador.textContent = '⚠️ ' + erroresBingo + '/2 errores'; indicador.className = 'errores-indicator warning'; btnBingo.disabled = false; }
         }
 
         function actualizarInfoPartida(data) {
             if (!data) return;
+
+            // --- NÚMEROS CANTADOS ---
             if (Array.isArray(data.cantados)) {
                 data.cantados.forEach(function(num) {
                     if (!cantadosSet.has(num)) {
@@ -344,25 +422,73 @@
                 if (data.cantados.length > 0) actualizarUltimaBolaGrande(data.cantados[data.cantados.length - 1]);
                 actualizarUltimasBolasScroll(data.cantados);
             }
+
+            // --- PATRÓN ---
             if (Array.isArray(data.patron) && JSON.stringify(data.patron) !== JSON.stringify(patronActual)) {
                 patronActual = data.patron; aplicarPatronACartones();
             }
+
+            // --- JUGADORES ---
             if (Array.isArray(data.jugadores_activos)) {
                 document.getElementById('jugadoresCount').textContent = data.jugadores_activos.length;
             }
-            if (typeof data.cronometro === 'number' && data.cronometro > 0) {
-                const m = Math.floor(data.cronometro / 60), s = data.cronometro % 60;
-                document.getElementById('cronometroDisplay').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
-            } else {
-                document.getElementById('cronometroDisplay').textContent = '--';
+
+            // --- PARTIDA INICIADA: aviso grande ---
+            const ahoraIniciada = !!data.partida_iniciada;
+            if (ahoraIniciada && !partidaIniciadaAntes) {
+                reproducirSonidoAnuncio();
+                document.getElementById('anuncioTitulo').textContent = '🚀 ¡LA PARTIDA COMIENZA!';
+                document.getElementById('anuncioTexto').textContent = 'Atento a los números. ¡Buena suerte!';
+                document.getElementById('modalAnuncio').classList.add('active');
+                mostrarToast('🚀 ¡Partida iniciada!', 'success');
             }
+            partidaIniciadaAntes = ahoraIniciada;
+
+            // --- CRONÓMETRO ---
+            if (typeof data.cronometro === 'number') {
+                ultimoCronometro = data.cronometro;
+                if (data.cronometro > 0) {
+                    cronometroActivo = true;
+                    const m = Math.floor(data.cronometro / 60), s = data.cronometro % 60;
+                    document.getElementById('cronometroDisplay').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+                    const aviso = document.getElementById('avisoCronometro');
+                    document.getElementById('avisoCronometroTexto').textContent = '⏳ EMPIEZA EN ' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+                    aviso.classList.add('show');
+                } else {
+                    document.getElementById('cronometroDisplay').textContent = '--';
+                    if (cronometroActivo) {
+                        cronometroActivo = false;
+                        document.getElementById('avisoCronometro').classList.remove('show');
+                        reproducirSonidoAnuncio();
+                        mostrarToast('🎯 ¡A JUGAR!', 'success');
+                    }
+                }
+            }
+
+            // --- PAUSA ---
+            const ahoraEnPausa = !!data.pausa;
+            if (ahoraEnPausa && !enPausaAntes) {
+                document.getElementById('avisoPausa').classList.add('show');
+                mostrarToast('⏸️ Partida en pausa', 'warning');
+                reproducirSonidoMensaje();
+            } else if (!ahoraEnPausa && enPausaAntes) {
+                document.getElementById('avisoPausa').classList.remove('show');
+                mostrarToast('▶️ Partida reanudada', 'success');
+            }
+            enPausaAntes = ahoraEnPausa;
+
+            // --- GANADORES ---
             if (typeof data.ganadores_count === 'number' && data.ganadores_count !== ultimoGanadoresCount) {
                 ultimoGanadoresCount = data.ganadores_count;
             }
+
+            // --- PARTIDA TERMINADA ---
             if (data.estado === 'terminada') {
                 document.getElementById('partidaTerminadaMensaje').textContent = data.mensaje_admin || 'La partida terminó.';
                 document.getElementById('modalPartidaTerminada').classList.add('active');
             }
+
+            // --- MENSAJE ADMIN ---
             if (data.mensaje_admin) {
                 const md = document.getElementById('adminMensaje');
                 md.textContent = '📢 ' + data.mensaje_admin; md.style.display = 'block';
@@ -384,6 +510,9 @@
                     cantadosSet.clear(); limpiarCartonCompleto();
                     document.getElementById('cantadosCount').textContent = '0';
                     actualizarUltimaBolaGrande(0); actualizarUltimasBolasScroll([]);
+                    document.getElementById('avisoCronometro').classList.remove('show');
+                    document.getElementById('avisoPausa').classList.remove('show');
+                    cronometroActivo = false; partidaIniciadaAntes = false; enPausaAntes = false;
                     mostrarToast('🔄 Partida reiniciada', 'warning');
                 })
                 .subscribe();
@@ -534,7 +663,7 @@
 
         function obtenerCeldasMarcadasPorCarton() {
             const resultado = [];
-            document.querySelectorAll('.carton-wrapper').forEach(function(wrapper, idx) {
+            document.querySelectorAll('.carton-wrapper').forEach(function(wrapper) {
                 const marcadas = [];
                 wrapper.querySelectorAll('.carton-cell').forEach(function(cell) {
                     const indice = parseInt(cell.dataset.indice);
@@ -548,6 +677,7 @@
         function cantarBingo() {
             if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
             if (miBingoEnviado) { mostrarToast('⚠️ Ya cantaste bingo', 'warning'); return; }
+            if (enPausaAntes) { mostrarToast('⏸️ Espera a que termine la pausa', 'warning'); return; }
             const marcadasPorCarton = obtenerCeldasMarcadasPorCarton();
             const validos = [];
             misCartones.forEach(function(cd, idx) {
@@ -622,6 +752,8 @@
             document.getElementById('loadingScreen').style.display = 'block';
             document.getElementById('loadingScreen').innerHTML = '<div class="icon">👋</div><h2>¡Hasta luego!</h2>';
             document.getElementById('chatFlotante').style.display = 'none';
+            document.getElementById('avisoCronometro').classList.remove('show');
+            document.getElementById('avisoPausa').classList.remove('show');
         }
 
         function limpiarParaNuevaPartida() {
