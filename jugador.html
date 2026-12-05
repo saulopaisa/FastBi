@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="mobile-web-app-capable" content="yes">
     <title>Bingo - Jugador</title>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    
+
     <style>
         :root {
             --primary: #FF6B6B; --gold: #ffb703; --success: #10b981; --danger: #ef4444;
@@ -67,6 +67,7 @@
         .carton-cell.marked::after { content: '✓'; position: absolute; top: 1px; right: 2px; font-size: 0.45em; }
         .carton-cell.free { background: #fef3c7 !important; border-color: var(--gold) !important; font-size: 0.6em; cursor: default; }
         .carton-cell.patron-cell { border: 2px dashed var(--warning); background: #fef9e7; }
+        .carton-cell.disponible { border-color: var(--gold) !important; box-shadow: 0 0 6px rgba(255,183,3,0.6); }
         .acciones-jugador { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
         .chat-status { text-align: center; font-size: 0.7em; margin-top: 5px; padding: 5px; border-radius: 8px; }
         .chat-status.bloqueado { color: var(--text-gray); }
@@ -139,7 +140,7 @@
             </div>
             <div class="cartones-container vertical" id="cartonesContainer"></div>
             <div class="acciones-jugador">
-                <button class="btn btn-bingo" onclick="cantarBingo()">🎉 ¡BINGO!</button>
+                <button class="btn btn-bingo" id="btnCantarBingo" onclick="cantarBingo()">🎉 ¡BINGO!</button>
                 <button class="btn btn-ver-numeros" onclick="abrirMiniRuleta()">🔢 VER NÚMEROS</button>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
@@ -162,9 +163,9 @@
             </div>
         </div>
     </div>
-    <div class="modal-overlay" id="modalConfirmar"><div class="modal-content"><h2>🎉 ¿Confirmar BINGO?</h2><p>Máximo 2 intentos.</p><div class="modal-buttons"><button class="btn btn-success" onclick="confirmarBingo()">✅ Sí</button><button class="btn btn-danger" onclick="cerrarModal('modalConfirmar')">❌ No</button></div></div></div>
+    <div class="modal-overlay" id="modalConfirmar"><div class="modal-content"><h2>🎉 ¿Confirmar BINGO?</h2><p id="modalConfirmarTexto">Máximo 2 intentos.</p><div class="modal-buttons"><button class="btn btn-success" onclick="confirmarBingo()">✅ Sí</button><button class="btn btn-danger" onclick="cerrarModal('modalConfirmar')">❌ No</button></div></div></div>
     <div class="modal-overlay" id="modalGanador"><div class="modal-content"><h2>🏆 ¡GANASTE!</h2><p id="ganadorMensaje"></p><button class="btn btn-primary" onclick="cerrarModal('modalGanador')">🎉 Cerrar</button></div></div>
-    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
+    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><p>Has cantado bingo 2 veces sin cumplir el patrón.</p><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
     <div class="modal-overlay" id="modalPartidaTerminada"><div class="modal-content"><h2>🏁 Partida Terminada</h2><p id="partidaTerminadaMensaje"></p><button class="btn btn-primary" onclick="limpiarParaNuevaPartida()">🔄 Nueva Partida</button></div></div>
     <div class="toast" id="toast"></div>
 
@@ -174,8 +175,10 @@
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         function obtenerParametro(nombre) { const p = new URLSearchParams(window.location.search); return p.get(nombre) || null; }
-        const SALA_ID = obtenerParametro('sala');
-        let JUGADOR_NOMBRE = obtenerParametro('jugador');
+        function sanitizar(txt) { return (txt || '').replace(/[^a-zA-Z0-9 _-]/g, '').trim(); }
+
+        const SALA_ID = sanitizar(obtenerParametro('sala'));
+        let JUGADOR_NOMBRE = sanitizar(obtenerParametro('jugador'));
 
         if (!SALA_ID || !JUGADOR_NOMBRE) {
             document.getElementById('loadingScreen').innerHTML = '<div class="icon">⚠️</div><h2>Link inválido</h2>';
@@ -185,6 +188,8 @@
 
         let miNombre = JUGADOR_NOMBRE, misCartones = [], cantadosSet = new Set(), patronActual = [];
         let juegoConectado = false, vistaActual = 'vertical', chatDesbloqueado = false, erroresBingo = 0, eliminado = false;
+        let ultimoGanadoresCount = 0, miBingoEnviado = false, idsMensajesVistos = new Set();
+        let canalPartida = null, canalBingos = null, canalChat = null, canalDesbloqueos = null;
         var audioContext = null;
         var audioInicializado = false;
 
@@ -234,7 +239,7 @@
                     .from('cartones')
                     .select('*')
                     .eq('sala_id', SALA_ID)
-                    .ilike('asignado_a', miNombre);
+                    .eq('asignado_a', miNombre);
                 if (error) throw error;
                 if (!cartones || cartones.length === 0) {
                     document.getElementById('loadingScreen').innerHTML = '<div class="icon">⚠️</div><h2>Sin cartones</h2>';
@@ -255,7 +260,7 @@
         }
 
         function inicializarJuego() {
-            mostrarCartones(); escucharPartida(); escucharChat();
+            mostrarCartones(); escucharPartida(); escucharChat(); escucharDesbloqueos(); escucharBingos();
             const v = localStorage.getItem('bingo_vista'); if (v) cambiarVista(v);
         }
 
@@ -270,16 +275,35 @@
                 for (let f = 0; f < 5; f++) {
                     ['B','I','N','G','O'].forEach(function(letra) {
                         const v = cd.carton[letra][f], centro = (letra === 'N' && f === 2), indice = f * 5 + ['B','I','N','G','O'].indexOf(letra);
-                        html += '<div class="carton-cell' + (centro ? ' free marked' : '') + '" data-valor="' + v + '" data-indice="' + indice + '" onclick="toggleCelda(this)">' + (centro ? '⭐' : v) + '</div>';
+                        const disponible = !centro && cantadosSet.has(v);
+                        html += '<div class="carton-cell' + (centro ? ' free' : '') + (disponible ? ' disponible' : '') + '" data-valor="' + v + '" data-indice="' + indice + '" onclick="toggleCelda(this)">' + (centro ? '⭐' : v) + '</div>';
                     });
                 }
                 html += '</div>';
                 wrapper.innerHTML = html; container.appendChild(wrapper);
             });
+            document.querySelectorAll('.carton-cell.free').forEach(function(c) { c.classList.add('marked'); });
             if (patronActual.length > 0) aplicarPatronACartones();
         }
 
-        function toggleCelda(cell) { cell.classList.toggle('marked'); }
+        function toggleCelda(cell) {
+            if (cell.classList.contains('free')) return;
+            if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
+            const valor = Number(cell.dataset.valor);
+            if (!cantadosSet.has(valor)) {
+                mostrarToast('⏳ El ' + valor + ' aún no ha salido', 'warning');
+                return;
+            }
+            cell.classList.toggle('marked');
+        }
+
+        function marcarNumeroEnCartones(numero) {
+            document.querySelectorAll('.carton-cell').forEach(function(cell) {
+                if (Number(cell.dataset.valor) === numero && !cell.classList.contains('free')) {
+                    cell.classList.add('disponible');
+                }
+            });
+        }
 
         function aplicarPatronACartones() {
             document.querySelectorAll('.carton-cell').forEach(function(cell) {
@@ -290,13 +314,11 @@
         }
 
         function limpiarCartonCompleto() {
-            document.querySelectorAll('.carton-cell.marked').forEach(function(cell) {
-                cell.classList.remove('marked'); cell.classList.remove('patron-cell');
+            document.querySelectorAll('.carton-cell').forEach(function(cell) {
+                cell.classList.remove('marked', 'patron-cell');
+                if (cell.classList.contains('free')) cell.classList.add('marked');
             });
-            document.querySelectorAll('.carton-cell.free').forEach(function(cell) {
-                cell.classList.add('marked');
-            });
-            erroresBingo = 0; eliminado = false;
+            erroresBingo = 0; eliminado = false; miBingoEnviado = false;
             actualizarIndicadorErrores();
         }
 
@@ -308,52 +330,121 @@
             else { indicador.textContent = '⚠️ 1/2 errores'; indicador.className = 'errores-indicator warning'; btnBingo.disabled = false; }
         }
 
+        function actualizarInfoPartida(data) {
+            if (!data) return;
+            if (Array.isArray(data.cantados)) {
+                data.cantados.forEach(function(num) {
+                    if (!cantadosSet.has(num)) {
+                        cantadosSet.add(num);
+                        reproducirAudioNumero(num);
+                        marcarNumeroEnCartones(num);
+                    }
+                });
+                document.getElementById('cantadosCount').textContent = data.cantados.length;
+                if (data.cantados.length > 0) actualizarUltimaBolaGrande(data.cantados[data.cantados.length - 1]);
+                actualizarUltimasBolasScroll(data.cantados);
+            }
+            if (Array.isArray(data.patron) && JSON.stringify(data.patron) !== JSON.stringify(patronActual)) {
+                patronActual = data.patron; aplicarPatronACartones();
+            }
+            if (Array.isArray(data.jugadores_activos)) {
+                document.getElementById('jugadoresCount').textContent = data.jugadores_activos.length;
+            }
+            if (typeof data.cronometro === 'number' && data.cronometro > 0) {
+                const m = Math.floor(data.cronometro / 60), s = data.cronometro % 60;
+                document.getElementById('cronometroDisplay').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+            } else {
+                document.getElementById('cronometroDisplay').textContent = '--';
+            }
+            if (typeof data.ganadores_count === 'number' && data.ganadores_count !== ultimoGanadoresCount) {
+                ultimoGanadoresCount = data.ganadores_count;
+            }
+            if (data.estado === 'terminada') {
+                document.getElementById('partidaTerminadaMensaje').textContent = data.mensaje_admin || 'La partida terminó.';
+                document.getElementById('modalPartidaTerminada').classList.add('active');
+            }
+            if (data.mensaje_admin) {
+                const md = document.getElementById('adminMensaje');
+                md.textContent = '📢 ' + data.mensaje_admin; md.style.display = 'block';
+                setTimeout(function() { md.style.display = 'none'; }, 8000);
+            }
+        }
+
         function escucharPartida() {
             supabaseClient.from('partidas').select('*').eq('sala_id', SALA_ID).then(function(result) {
-                var data = result.data && result.data.length > 0 ? result.data[0] : null;
-                if (data) {
-                    cantadosSet.clear();
-                    if (data.cantados && Array.isArray(data.cantados)) {
-                        data.cantados.forEach(function(num) { cantadosSet.add(num); });
-                        document.getElementById('cantadosCount').textContent = data.cantados.length;
-                        if (data.cantados.length > 0) actualizarUltimaBolaGrande(data.cantados[data.cantados.length - 1]);
-                        actualizarUltimasBolasScroll(data.cantados);
-                    }
-                    if (data.patron && Array.isArray(data.patron)) { patronActual = data.patron; aplicarPatronACartones(); }
-                }
+                const data = result.data && result.data.length > 0 ? result.data[0] : null;
+                if (data) actualizarInfoPartida(data);
             });
 
-            supabaseClient.channel('partida-realtime-' + SALA_ID + '-' + Date.now())
+            canalPartida = supabaseClient.channel('partida-realtime-' + SALA_ID)
                 .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'partidas', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
-                    var data = payload.new;
-                    if (!data) return;
-                    if (data.cantados && Array.isArray(data.cantados)) {
-                        if (data.cantados.length === 0 && cantadosSet.size > 0) {
-                            cantadosSet.clear();
-                            limpiarCartonCompleto();
-                            document.getElementById('cantadosCount').textContent = '0';
-                            actualizarUltimaBolaGrande(0);
-                            actualizarUltimasBolasScroll([]);
-                            mostrarToast('🔄 Partida reiniciada', 'warning');
-                            return;
-                        }
-                        data.cantados.forEach(function(num) {
-                            if (!cantadosSet.has(num)) { cantadosSet.add(num); reproducirAudioNumero(num); }
-                        });
-                        document.getElementById('cantadosCount').textContent = data.cantados.length;
-                        if (data.cantados.length > 0) actualizarUltimaBolaGrande(data.cantados[data.cantados.length - 1]);
-                        actualizarUltimasBolasScroll(data.cantados);
-                    }
+                    actualizarInfoPartida(payload.new);
                 })
                 .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'partidas', filter: 'sala_id=eq.' + SALA_ID }, function() {
-                    cantadosSet.clear();
-                    limpiarCartonCompleto();
+                    cantadosSet.clear(); limpiarCartonCompleto();
                     document.getElementById('cantadosCount').textContent = '0';
-                    actualizarUltimaBolaGrande(0);
-                    actualizarUltimasBolasScroll([]);
+                    actualizarUltimaBolaGrande(0); actualizarUltimasBolasScroll([]);
                     mostrarToast('🔄 Partida reiniciada', 'warning');
                 })
-                .subscribe(function(status) { console.log('📡 Partida status:', status); });
+                .subscribe();
+        }
+
+        function escucharBingos() {
+            canalBingos = supabaseClient.channel('bingos-jugador-' + SALA_ID)
+                .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bingos', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
+                    const b = payload.new;
+                    if (!b || b.jugador !== miNombre) return;
+                    if (b.estado === 'valido') {
+                        lanzarConfeti();
+                        document.getElementById('ganadorMensaje').textContent = '¡Bingo válido! Tu cartón #' + b.carton_id + ' fue verificado.';
+                        document.getElementById('modalGanador').classList.add('active');
+                        mostrarToast('🏆 ¡GANASTE!', 'success');
+                    } else if (b.estado === 'errado') {
+                        erroresBingo++;
+                        actualizarIndicadorErrores();
+                        mostrarToast('❌ Bingo errado (' + erroresBingo + '/2)', 'error');
+                        if (erroresBingo >= 2) {
+                            eliminado = true;
+                            actualizarIndicadorErrores();
+                            document.getElementById('modalEliminado').classList.add('active');
+                        }
+                    }
+                })
+                .subscribe();
+        }
+
+        function escucharDesbloqueos() {
+            supabaseClient.from('chat_desbloqueos').select('*').eq('sala_id', SALA_ID).eq('jugador', miNombre).then(function(result) {
+                if (result.data && result.data.length > 0 && result.data[0].desbloqueado) {
+                    aplicarDesbloqueo(true);
+                }
+            });
+            canalDesbloqueos = supabaseClient.channel('desbloqueos-jugador-' + SALA_ID)
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_desbloqueos', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
+                    const d = payload.new;
+                    if (!d || d.jugador !== miNombre) return;
+                    aplicarDesbloqueo(!!d.desbloqueado);
+                })
+                .subscribe();
+        }
+
+        function aplicarDesbloqueo(ok) {
+            chatDesbloqueado = ok;
+            const input = document.getElementById('chatInput');
+            const btn = document.getElementById('btnEnviarChat');
+            const status = document.getElementById('chatStatus');
+            if (ok) {
+                input.disabled = false; btn.disabled = false;
+                input.placeholder = 'Escribe un mensaje...';
+                status.textContent = '✅ Chat desbloqueado';
+                status.className = 'chat-status desbloqueado';
+                mostrarToast('✅ El admin te desbloqueó el chat', 'success');
+            } else {
+                input.disabled = true; btn.disabled = true;
+                input.placeholder = 'Chat bloqueado...';
+                status.textContent = '🔒 Chat bloqueado';
+                status.className = 'chat-status bloqueado';
+            }
         }
 
         function actualizarUltimaBolaGrande(numero) {
@@ -376,16 +467,16 @@
                 if (!contenedor) return;
                 if (!result.data || result.data.length === 0) return;
                 contenedor.innerHTML = '';
+                idsMensajesVistos.clear();
                 result.data.forEach(function(msg) { agregarMensajeAlChat(contenedor, msg); });
                 contenedor.scrollTop = contenedor.scrollHeight;
             });
-            supabaseClient.channel('chat-jugador-' + SALA_ID + '-' + Date.now())
+            canalChat = supabaseClient.channel('chat-jugador-' + SALA_ID)
                 .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
                     var msg = payload.new;
                     var contenedor = document.getElementById('chatMensajes');
                     if (!contenedor) return;
-                    var existentes = contenedor.querySelectorAll('.msg-item');
-                    for (var i = 0; i < existentes.length; i++) { if (existentes[i].dataset.id === String(msg.id)) return; }
+                    if (idsMensajesVistos.has(String(msg.id))) return;
                     agregarMensajeAlChat(contenedor, msg);
                     contenedor.scrollTop = contenedor.scrollHeight;
                     if (msg.admin && !msg.sistema) {
@@ -401,10 +492,11 @@
                         badge.textContent = parseInt(badge.textContent || '0') + 1;
                     }
                 })
-                .subscribe(function(status) { console.log('📡 Chat status:', status); });
+                .subscribe();
         }
 
         function agregarMensajeAlChat(contenedor, msg) {
+            idsMensajesVistos.add(String(msg.id));
             var div = document.createElement('div'); div.dataset.id = String(msg.id);
             if (msg.sistema) { div.className = 'msg-item msg-sistema'; }
             else if (msg.admin) { div.className = 'msg-item msg-admin'; }
@@ -433,23 +525,72 @@
         }
 
         function enviarChat() {
+            if (!chatDesbloqueado) { mostrarToast('🔒 Pide permiso al admin', 'warning'); return; }
             const m = document.getElementById('chatInput').value.trim(); if (!m) return;
             supabaseClient.from('chat').insert({ sala_id: SALA_ID, mensaje: miNombre + ': ' + m, admin: false, jugador: miNombre, timestamp: Date.now() }).then(function() {
                 document.getElementById('chatInput').value = '';
             });
         }
 
-        function cantarBingo() { if (eliminado) { mostrarToast('❌ Eliminado', 'error'); return; } document.getElementById('modalConfirmar').classList.add('active'); }
-
-        async function confirmarBingo() {
-            cerrarModal('modalConfirmar');
-            try {
-                for (const cd of misCartones) {
-                    await supabaseClient.from('bingos').insert({ sala_id: SALA_ID, carton_id: String(cd.id), jugador: miNombre, timestamp: Date.now() });
-                }
-                mostrarToast('🎉 BINGO cantado', 'success');
-            } catch (e) { mostrarToast('Error', 'error'); }
+        function obtenerCeldasMarcadasPorCarton() {
+            const resultado = [];
+            document.querySelectorAll('.carton-wrapper').forEach(function(wrapper, idx) {
+                const marcadas = [];
+                wrapper.querySelectorAll('.carton-cell').forEach(function(cell) {
+                    const indice = parseInt(cell.dataset.indice);
+                    marcadas[indice] = cell.classList.contains('marked');
+                });
+                resultado.push(marcadas);
+            });
+            return resultado;
         }
+
+        function cantarBingo() {
+            if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
+            if (miBingoEnviado) { mostrarToast('⚠️ Ya cantaste bingo', 'warning'); return; }
+            const marcadasPorCarton = obtenerCeldasMarcadasPorCarton();
+            const validos = [];
+            misCartones.forEach(function(cd, idx) {
+                const marcadas = marcadasPorCarton[idx] || [];
+                const letras = ['B','I','N','G','O'];
+                let cumple = true;
+                for (let f = 0; f < 5 && cumple; f++) {
+                    for (let li = 0; li < 5 && cumple; li++) {
+                        const indice = f * 5 + li;
+                        if (!patronActual[indice]) continue;
+                        if (letras[li] === 'N' && f === 2) continue;
+                        if (!marcadas[indice]) cumple = false;
+                    }
+                }
+                if (cumple) validos.push(cd);
+            });
+            if (validos.length === 0) {
+                mostrarToast('❌ No marcaste todas las celdas del patrón', 'error');
+                return;
+            }
+            if (misCartones.length === 1 || validos.length === 1) {
+                insertarBingo(validos[0].id);
+            } else {
+                const opciones = validos.map(function(c, i) { return (i+1) + ') Cartón #' + (c.numero || c.id); }).join('\n');
+                const elegido = prompt('¿Con cuál cartón cantas bingo?\n' + opciones);
+                const idx = parseInt(elegido) - 1;
+                if (isNaN(idx) || !validos[idx]) { mostrarToast('❌ Cancelado', 'error'); return; }
+                insertarBingo(validos[idx].id);
+            }
+        }
+
+        async function insertarBingo(cartonId) {
+            miBingoEnviado = true;
+            const { error } = await supabaseClient.from('bingos').insert({ sala_id: SALA_ID, carton_id: String(cartonId), jugador: miNombre, timestamp: Date.now(), estado: 'pendiente' });
+            if (error) {
+                miBingoEnviado = false;
+                mostrarToast('Error al enviar bingo', 'error');
+                return;
+            }
+            mostrarToast('🎉 BINGO enviado, espera validación', 'success');
+        }
+
+        function confirmarBingo() { cerrarModal('modalConfirmar'); }
 
         function abrirMiniRuleta() {
             const container = document.getElementById('miniruletaContainer'), total = document.getElementById('miniruletaTotal');
@@ -471,11 +612,24 @@
         function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
 
         function salirDelJuego() {
+            if (!confirm('¿Salir del juego?')) return;
+            if (canalPartida) supabaseClient.removeChannel(canalPartida);
+            if (canalBingos) supabaseClient.removeChannel(canalBingos);
+            if (canalChat) supabaseClient.removeChannel(canalChat);
+            if (canalDesbloqueos) supabaseClient.removeChannel(canalDesbloqueos);
             juegoConectado = false; misCartones = []; cantadosSet.clear();
             document.getElementById('gameScreen').style.display = 'none';
             document.getElementById('loadingScreen').style.display = 'block';
             document.getElementById('loadingScreen').innerHTML = '<div class="icon">👋</div><h2>¡Hasta luego!</h2>';
             document.getElementById('chatFlotante').style.display = 'none';
+        }
+
+        function limpiarParaNuevaPartida() {
+            cerrarModal('modalPartidaTerminada');
+            limpiarCartonCompleto();
+            cantadosSet.clear();
+            document.getElementById('cantadosCount').textContent = '0';
+            actualizarUltimaBolaGrande(0); actualizarUltimasBolasScroll([]);
         }
 
         function lanzarConfeti() {
