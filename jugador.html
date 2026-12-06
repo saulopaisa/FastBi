@@ -41,6 +41,18 @@
         .errores-indicator.clean { color: var(--success); }
         .errores-indicator.warning { color: var(--warning); background: rgba(245,158,11,0.1); }
         .errores-indicator.eliminado { color: var(--danger); background: rgba(239,68,68,0.1); }
+
+        /* ===== NUEVO: PANEL DEL PATRÓN ===== */
+        .patron-panel { background: var(--card-bg); border: 2px solid var(--gold); border-radius: 12px; padding: 10px; margin: 8px 0; display: flex; align-items: center; gap: 12px; }
+        .patron-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 80px; flex-shrink: 0; }
+        .patron-mini-celda { aspect-ratio: 1; background: #1e293b; border-radius: 3px; }
+        .patron-mini-celda.activa { background: var(--gold); }
+        .patron-info { flex: 1; min-width: 0; }
+        .patron-info .patron-nombre { color: var(--gold); font-weight: bold; font-size: 0.9em; margin-bottom: 2px; }
+        .patron-info .patron-desc { color: var(--text-gray); font-size: 0.7em; line-height: 1.3; }
+        .patron-ayuda { background: #1e293b; border: 1px solid #334155; color: var(--gold); border-radius: 8px; padding: 6px 10px; font-size: 0.7em; font-weight: bold; cursor: pointer; flex-shrink: 0; }
+        .patron-ayuda:active { transform: scale(0.95); }
+
         .vista-selector { display: flex; gap: 6px; margin: 8px 0; }
         .vista-selector button { flex: 1; padding: 8px; border: 2px solid #334155; border-radius: 8px; background: var(--card-bg); color: var(--text-gray); cursor: pointer; font-weight: bold; font-size: 0.8em; }
         .vista-selector button.activo { border-color: var(--gold); color: var(--gold); background: #1e293b; }
@@ -68,8 +80,6 @@
         .carton-cell.free { background: #fef3c7 !important; border-color: var(--gold) !important; font-size: 0.6em; cursor: default; }
         .carton-cell.patron-cell { border: 2px dashed var(--warning); background: #fef9e7; }
         .carton-cell.disponible { border-color: var(--gold) !important; box-shadow: 0 0 6px rgba(255,183,3,0.6); }
-        .carton-cell.desmarcando { animation: shakeCell 0.4s; }
-        @keyframes shakeCell { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);} }
         .acciones-jugador { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
         .chat-status { text-align: center; font-size: 0.7em; margin-top: 5px; padding: 5px; border-radius: 8px; }
         .chat-status.bloqueado { color: var(--text-gray); }
@@ -97,9 +107,18 @@
         .modal-overlay.active { display: flex; }
         .modal-content { background: var(--card-bg); padding: 25px; border-radius: 16px; text-align: center; width: 100%; max-width: 500px; max-height: 85vh; overflow-y: auto; border: 2px solid var(--gold); }
         .modal-content h2 { color: var(--gold); margin-bottom: 12px; font-size: 1.1em; }
-        .modal-content.anuncio { border-color: var(--success); animation: anuncioPop 0.4s; }
-        @keyframes anuncioPop { 0%{transform:scale(0.7);opacity:0;} 100%{transform:scale(1);opacity:1;} }
         .modal-buttons { display: flex; gap: 10px; margin-top: 15px; } .modal-buttons .btn { flex: 1; }
+        .modal-pregunta { color: var(--text-white); font-size: 0.85em; line-height: 1.5; margin-bottom: 10px; }
+        .modal-patron-mini { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; max-width: 180px; margin: 12px auto; background: #0f172a; padding: 8px; border-radius: 8px; }
+        .modal-patron-mini-celda { aspect-ratio: 1; background: #1e293b; border-radius: 4px; }
+        .modal-patron-mini-celda.activa { background: var(--gold); box-shadow: 0 0 6px rgba(255,183,3,0.6); }
+        .modal-patron-mini-celda.centro { background: var(--success); }
+
+        /* Modal pedir hablar */
+        .modal-textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 2px solid #334155; background: #0f172a; color: white; font-size: 0.85em; outline: none; resize: none; font-family: inherit; min-height: 90px; }
+        .modal-textarea:focus { border-color: var(--gold); }
+        .modal-contador { text-align: right; font-size: 0.65em; color: var(--text-gray); margin-top: 4px; }
+
         .miniruleta-container { display: flex; flex-direction: column; gap: 10px; }
         .miniruleta-letra { background: var(--primary); color: white; padding: 8px; border-radius: 8px 8px 0 0; font-weight: bold; font-size: 1.1em; text-align: center; }
         .miniruleta-numeros { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 8px; background: #0f172a; border-radius: 0 0 8px 8px; }
@@ -114,36 +133,11 @@
         .loading-screen .icon { font-size: 4em; animation: float 3s ease-in-out infinite; }
         @keyframes float { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-12px);} }
         .loading-screen h2 { color: var(--gold); margin-top: 15px; }
-
-        /* ===== AVISOS EN TIEMPO REAL ===== */
-        .aviso-global {
-            display: none; position: fixed; top: 0; left: 0; right: 0;
-            z-index: 600; padding: 14px 18px; text-align: center;
-            font-weight: 900; font-size: 1.05em; letter-spacing: 1px;
-            color: white; box-shadow: 0 6px 25px rgba(0,0,0,0.5);
-            animation: avisoSlide 0.4s ease-out;
-        }
-        .aviso-global.show { display: block; }
-        .aviso-global.cronometro { background: linear-gradient(135deg, #dc2626, #991b1b); }
-        .aviso-global.pausa { background: linear-gradient(135deg, #f59e0b, #b45309); color: #1e293b; }
-        @keyframes avisoSlide { from{transform:translateY(-100%);} to{transform:translateY(0);} }
-        .aviso-global .aviso-sub { font-size: 0.6em; font-weight: 600; opacity: 0.9; letter-spacing: 0; }
-
-        @media (max-width: 380px) { .carton-cell { font-size: 0.65em; } .chat-panel { width: 260px; } .miniruleta-numeros { grid-template-columns: repeat(4, 1fr); } }
+        @media (max-width: 380px) { .carton-cell { font-size: 0.65em; } .chat-panel { width: 260px; } .miniruleta-numeros { grid-template-columns: repeat(4, 1fr); } .patron-mini { width: 65px; } }
     </style>
 </head>
 <body>
-    <!-- AVISOS GLOBALES EN TIEMPO REAL -->
-    <div class="aviso-global cronometro" id="avisoCronometro">
-        <div id="avisoCronometroTexto">⏳ EMPIEZA EN 00:00</div>
-        <div class="aviso-sub">¡Prepárate!</div>
-    </div>
-    <div class="aviso-global pausa" id="avisoPausa">
-        <div>⏸️ PAUSA</div>
-        <div class="aviso-sub">Espera instrucciones del administrador</div>
-    </div>
-
-    <div class="container" id="containerPrincipal">
+    <div class="container">
         <div class="header-fijo">
             <div class="header-top">
                 <h1>🎱 BINGO</h1>
@@ -163,6 +157,17 @@
             </div>
             <div id="adminMensaje" class="admin-mensaje"></div>
             <div class="errores-indicator clean" id="erroresIndicator">✅ 0/2 errores</div>
+
+            <!-- NUEVO: PANEL DEL PATRÓN SIEMPRE VISIBLE -->
+            <div class="patron-panel" id="patronPanel" style="display:none;">
+                <div class="patron-mini" id="patronMini"></div>
+                <div class="patron-info">
+                    <div class="patron-nombre" id="patronNombre">Patrón</div>
+                    <div class="patron-desc" id="patronDesc">-</div>
+                </div>
+                <button class="patron-ayuda" onclick="mostrarBienvenida(true)">❓</button>
+            </div>
+
             <div class="vista-selector" id="vistaSelector" style="display:none;">
                 <button onclick="cambiarVista('vertical')" id="btnVistaVertical" class="activo">📱 VERTICAL</button>
                 <button onclick="cambiarVista('horizontal')" id="btnVistaHorizontal">📱↔ HORIZONTAL</button>
@@ -173,7 +178,7 @@
                 <button class="btn btn-ver-numeros" onclick="abrirMiniRuleta()">🔢 VER NÚMEROS</button>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
-                <button class="btn btn-outline" onclick="solicitarDesbloquearChat()">🔒 PEDIR HABLAR</button>
+                <button class="btn btn-outline" onclick="abrirModalPedirHablar()">🔒 PEDIR HABLAR</button>
                 <button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button>
             </div>
             <div class="chat-status bloqueado" id="chatStatus">🔒 Chat bloqueado</div>
@@ -194,9 +199,36 @@
     </div>
     <div class="modal-overlay" id="modalConfirmar"><div class="modal-content"><h2>🎉 ¿Confirmar BINGO?</h2><p id="modalConfirmarTexto">Máximo 2 intentos.</p><div class="modal-buttons"><button class="btn btn-success" onclick="confirmarBingo()">✅ Sí</button><button class="btn btn-danger" onclick="cerrarModal('modalConfirmar')">❌ No</button></div></div></div>
     <div class="modal-overlay" id="modalGanador"><div class="modal-content"><h2>🏆 ¡GANASTE!</h2><p id="ganadorMensaje"></p><button class="btn btn-primary" onclick="cerrarModal('modalGanador')">🎉 Cerrar</button></div></div>
-    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><p>Has cometido 2 errores.</p><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
+    <div class="modal-overlay" id="modalEliminado"><div class="modal-content"><h2>❌ ELIMINADO</h2><p>Has cantado bingo 2 veces sin cumplir el patrón.</p><button class="btn btn-danger" onclick="salirDelJuego()">🚪 Salir</button></div></div>
     <div class="modal-overlay" id="modalPartidaTerminada"><div class="modal-content"><h2>🏁 Partida Terminada</h2><p id="partidaTerminadaMensaje"></p><button class="btn btn-primary" onclick="limpiarParaNuevaPartida()">🔄 Nueva Partida</button></div></div>
-    <div class="modal-overlay" id="modalAnuncio"><div class="modal-content anuncio"><h2 id="anuncioTitulo">🚀 ¡LA PARTIDA COMIENZA!</h2><p id="anuncioTexto">Atento a los números</p><button class="btn btn-primary" onclick="cerrarModal('modalAnuncio')">ENTENDIDO</button></div></div>
+
+    <!-- NUEVO: MODAL DE BIENVENIDA CON PATRÓN -->
+    <div class="modal-overlay" id="modalBienvenida">
+        <div class="modal-content">
+            <h2 id="bienvenidaTitulo">🎉 ¡BIENVENIDO AL BINGO!</h2>
+            <p class="modal-pregunta" id="bienvenidaTexto">La partida está por comenzar. Este es el patrón que debes completar:</p>
+            <div class="modal-patron-mini" id="bienvenidaPatronMini"></div>
+            <p class="modal-pregunta" id="bienvenidaDescripcion" style="color:var(--gold);font-weight:bold;"></p>
+            <div class="modal-buttons" style="margin-top:15px;">
+                <button class="btn btn-success" onclick="cerrarBienvenida()">✅ ¡ENTENDIDO, A JUGAR!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NUEVO: MODAL PEDIR HABLAR -->
+    <div class="modal-overlay" id="modalPedirHablar">
+        <div class="modal-content">
+            <h2>🙋 PEDIR LA PALABRA</h2>
+            <p class="modal-pregunta">Escribe lo que quieres comunicarle al administrador. Él decidirá si lo publica en el chat general.</p>
+            <textarea class="modal-textarea" id="textoPedirHablar" maxlength="200" placeholder="Ej: ¿Puedo cambiar mi cartón?"></textarea>
+            <div class="modal-contador"><span id="contadorPedirHablar">0</span>/200</div>
+            <div class="modal-buttons">
+                <button class="btn btn-primary" onclick="enviarSolicitudHablar()">📩 ENVIAR</button>
+                <button class="btn btn-danger" onclick="cerrarModal('modalPedirHablar')">❌ CANCELAR</button>
+            </div>
+        </div>
+    </div>
+
     <div class="toast" id="toast"></div>
 
     <script>
@@ -219,8 +251,8 @@
         let miNombre = JUGADOR_NOMBRE, misCartones = [], cantadosSet = new Set(), patronActual = [];
         let juegoConectado = false, vistaActual = 'vertical', chatDesbloqueado = false, erroresBingo = 0, eliminado = false;
         let ultimoGanadoresCount = 0, miBingoEnviado = false, idsMensajesVistos = new Set();
-        let ultimoCronometro = null, partidaIniciadaAntes = false, enPausaAntes = false, cronometroActivo = false;
         let canalPartida = null, canalBingos = null, canalChat = null, canalDesbloqueos = null;
+        let partidaYaIniciada = false;
         var audioContext = null;
         var audioInicializado = false;
 
@@ -238,24 +270,6 @@
                 oscillator.connect(gainNode); gainNode.connect(audioContext.destination);
                 oscillator.frequency.value = 880; oscillator.type = 'sine'; gainNode.gain.value = 0.3;
                 oscillator.start(); setTimeout(function() { oscillator.stop(); }, 200);
-            } catch(e) {}
-        }
-
-        function reproducirSonidoAnuncio() {
-            if (!audioInicializado) return;
-            try {
-                var notas = [523.25, 659.25, 783.99, 1046.50];
-                notas.forEach(function(freq, i) {
-                    setTimeout(function() {
-                        var osc = audioContext.createOscillator();
-                        var gain = audioContext.createGain();
-                        osc.connect(gain); gain.connect(audioContext.destination);
-                        osc.frequency.value = freq; osc.type = 'triangle';
-                        gain.gain.setValueAtTime(0.2, audioContext.currentTime);
-                        gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.3);
-                        osc.start(); osc.stop(audioContext.currentTime + 0.3);
-                    }, i * 120);
-                });
             } catch(e) {}
         }
 
@@ -279,6 +293,98 @@
             document.getElementById('btnVistaVertical').classList.toggle('activo', tipo === 'vertical');
             document.getElementById('btnVistaHorizontal').classList.toggle('activo', tipo === 'horizontal');
             localStorage.setItem('bingo_vista', tipo);
+        }
+
+        /* ============ NOMBRE Y DESCRIPCIÓN DEL PATRÓN ============ */
+        function analizarPatron(p) {
+            if (!Array.isArray(p) || p.length !== 25) return { nombre: 'Patrón personalizado', descripcion: 'Marca las celdas resaltadas en dorado.' };
+            const total = p.filter(Boolean).length;
+            if (total === 25) return { nombre: 'Cartón lleno', descripcion: 'Marca TODOS los 24 números (el centro es libre).' };
+            if (total === 0) return { nombre: 'Sin patrón', descripcion: 'El administrador aún no ha definido el patrón.' };
+            const soloCentro = p[12] && total === 1;
+            if (soloCentro) return { nombre: 'Solo el centro', descripcion: 'Marca solo el centro (⭐).' };
+            // Marco (bordes)
+            const esMarco = [0,1,2,3,4,5,9,10,14,15,19,20,21,22,23,24].every(function(i){return p[i];}) && total === 16;
+            if (esMarco) return { nombre: 'Marco', descripcion: 'Marca todos los bordes del cartón (16 celdas).' };
+            // X
+            const esX = [0,4,6,8,12,16,18,20,24].every(function(i){return p[i];}) && total === 9;
+            if (esX) return { nombre: 'La X', descripcion: 'Marca las dos diagonales y el centro (9 celdas).' };
+            // Línea superior / inferior / laterales
+            const filas = [[0,1,2,3,4],[5,6,7,8,9],[10,11,12,13,14],[15,16,17,18,19],[20,21,22,23,24]];
+            const cols = [[0,5,10,15,20],[1,6,11,16,21],[2,7,12,17,22],[3,8,13,18,23],[4,9,14,19,24]];
+            for (let i = 0; i < 5; i++) {
+                if (filas[i].every(function(x){return p[x];}) && total === 5) return { nombre: 'Línea horizontal', descripcion: 'Completa una fila horizontal (5 celdas).' };
+                if (cols[i].every(function(x){return p[x];}) && total === 5) return { nombre: 'Línea vertical', descripcion: 'Completa una columna vertical (5 celdas).' };
+            }
+            // Cuatro esquinas
+            const esquinas = [0,4,20,24];
+            if (esquinas.every(function(x){return p[x];}) && total === 4) return { nombre: 'Cuatro esquinas', descripcion: 'Marca las 4 esquinas del cartón.' };
+            // Cruz central
+            const cruz = [2,7,10,11,12,13,14,17,22];
+            if (cruz.every(function(x){return p[x];}) && total === 9) return { nombre: 'Cruz', descripcion: 'Marca la fila y columna centrales (9 celdas).' };
+            return { nombre: 'Patrón personalizado', descripcion: 'Marca las ' + total + ' celdas resaltadas en dorado.' };
+        }
+
+        function pintarPatronMini(contenedor, patron) {
+            contenedor.innerHTML = '';
+            for (let i = 0; i < 25; i++) {
+                const c = document.createElement('div');
+                c.className = 'patron-mini-celda' + (patron[i] ? ' activa' : '') + (i === 12 ? ' centro' : '');
+                contenedor.appendChild(c);
+            }
+        }
+
+        function actualizarPanelPatron() {
+            if (!Array.isArray(patronActual) || patronActual.length !== 25) return;
+            const info = analizarPatron(patronActual);
+            document.getElementById('patronPanel').style.display = 'flex';
+            document.getElementById('patronNombre').textContent = '🎯 ' + info.nombre;
+            document.getElementById('patronDesc').textContent = info.descripcion;
+            pintarPatronMini(document.getElementById('patronMini'), patronActual);
+        }
+
+        /* ============ BIENVENIDA CON PATRÓN ============ */
+        function mostrarBienvenida(forzar) {
+            if (!Array.isArray(patronActual) || patronActual.length !== 25) {
+                mostrarToast('⏳ El patrón aún no está listo', 'warning');
+                return;
+            }
+            const clave = 'bingo_bienvenida_' + SALA_ID;
+            if (!forzar && localStorage.getItem(clave) === 'visto') return;
+            const info = analizarPatron(patronActual);
+            document.getElementById('bienvenidaTitulo').textContent = '🎉 ¡BIENVENIDO, ' + miNombre.toUpperCase() + '!';
+            document.getElementById('bienvenidaTexto').textContent = 'La partida está por comenzar. Este es el patrón que debes completar para ganar:';
+            document.getElementById('bienvenidaDescripcion').textContent = '🎯 ' + info.nombre + ' — ' + info.descripcion;
+            const mini = document.getElementById('bienvenidaPatronMini');
+            mini.innerHTML = '';
+            for (let i = 0; i < 25; i++) {
+                const c = document.createElement('div');
+                c.className = 'modal-patron-mini-celda' + (patronActual[i] ? ' activa' : '') + (i === 12 ? ' centro' : '');
+                mini.appendChild(c);
+            }
+            document.getElementById('modalBienvenida').classList.add('active');
+            if (!forzar) localStorage.setItem(clave, 'visto');
+        }
+
+        function cerrarBienvenida() {
+            cerrarModal('modalBienvenida');
+        }
+
+        /* ============ PEDIR HABLAR (MODAL) ============ */
+        function abrirModalPedirHablar() {
+            document.getElementById('textoPedirHablar').value = '';
+            document.getElementById('contadorPedirHablar').textContent = '0';
+            document.getElementById('modalPedirHablar').classList.add('active');
+            setTimeout(function() { document.getElementById('textoPedirHablar').focus(); }, 200);
+        }
+
+        async function enviarSolicitudHablar() {
+            const txt = document.getElementById('textoPedirHablar').value.trim();
+            if (!txt) { mostrarToast('⚠️ Escribe algo primero', 'warning'); return; }
+            const { error } = await supabaseClient.from('solicitudes_chat').insert({ sala_id: SALA_ID, jugador: miNombre, mensaje: txt, timestamp: Date.now() });
+            if (error) { mostrarToast('❌ Error al enviar', 'error'); return; }
+            cerrarModal('modalPedirHablar');
+            mostrarToast('📩 Solicitud enviada al admin', 'success');
         }
 
         async function cargarCartones() {
@@ -338,39 +444,12 @@
         function toggleCelda(cell) {
             if (cell.classList.contains('free')) return;
             if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
-            if (enPausaAntes) { mostrarToast('⏸️ Partida en pausa', 'warning'); return; }
             const valor = Number(cell.dataset.valor);
-
-            // Si ya está marcada → intentar desmarcar
-            if (cell.classList.contains('marked')) {
-                const indice = parseInt(cell.dataset.indice);
-                if (patronActual[indice]) {
-                    mostrarToast('🎯 El ' + valor + ' es parte del patrón, no lo puedes desmarcar', 'error');
-                    cell.classList.add('desmarcando');
-                    setTimeout(function() { cell.classList.remove('desmarcando'); }, 400);
-                    return;
-                }
-                const confirmar = confirm('¿Desmarcar el ' + valor + '?\n\n⚠️ Esto cuenta como error (' + (erroresBingo + 1) + '/2).');
-                if (!confirmar) return;
-                cell.classList.remove('marked');
-                erroresBingo++;
-                actualizarIndicadorErrores();
-                if (erroresBingo >= 2) {
-                    eliminado = true;
-                    actualizarIndicadorErrores();
-                    document.getElementById('modalEliminado').classList.add('active');
-                } else {
-                    mostrarToast('❌ ' + valor + ' desmarcado (error ' + erroresBingo + '/2)', 'error');
-                }
-                return;
-            }
-
-            // Si no está marcada → verificar que se haya cantado
             if (!cantadosSet.has(valor)) {
                 mostrarToast('⏳ El ' + valor + ' aún no ha salido', 'warning');
                 return;
             }
-            cell.classList.add('marked');
+            cell.classList.toggle('marked');
         }
 
         function marcarNumeroEnCartones(numero) {
@@ -391,7 +470,7 @@
 
         function limpiarCartonCompleto() {
             document.querySelectorAll('.carton-cell').forEach(function(cell) {
-                cell.classList.remove('marked', 'patron-cell');
+                cell.classList.remove('marked', 'patron-cell', 'disponible');
                 if (cell.classList.contains('free')) cell.classList.add('marked');
             });
             erroresBingo = 0; eliminado = false; miBingoEnviado = false;
@@ -403,13 +482,11 @@
             const btnBingo = document.getElementById('btnCantarBingo');
             if (eliminado) { indicador.textContent = '❌ ELIMINADO'; indicador.className = 'errores-indicator eliminado'; btnBingo.disabled = true; }
             else if (erroresBingo === 0) { indicador.textContent = '✅ 0/2 errores'; indicador.className = 'errores-indicator clean'; btnBingo.disabled = false; }
-            else { indicador.textContent = '⚠️ ' + erroresBingo + '/2 errores'; indicador.className = 'errores-indicator warning'; btnBingo.disabled = false; }
+            else { indicador.textContent = '⚠️ 1/2 errores'; indicador.className = 'errores-indicator warning'; btnBingo.disabled = false; }
         }
 
         function actualizarInfoPartida(data) {
             if (!data) return;
-
-            // --- NÚMEROS CANTADOS ---
             if (Array.isArray(data.cantados)) {
                 data.cantados.forEach(function(num) {
                     if (!cantadosSet.has(num)) {
@@ -422,73 +499,35 @@
                 if (data.cantados.length > 0) actualizarUltimaBolaGrande(data.cantados[data.cantados.length - 1]);
                 actualizarUltimasBolasScroll(data.cantados);
             }
-
-            // --- PATRÓN ---
             if (Array.isArray(data.patron) && JSON.stringify(data.patron) !== JSON.stringify(patronActual)) {
-                patronActual = data.patron; aplicarPatronACartones();
+                patronActual = data.patron;
+                aplicarPatronACartones();
+                actualizarPanelPatron();
+                // Si la partida acaba de iniciar, mostrar bienvenida con patrón
+                if (data.partida_iniciada && !partidaYaIniciada) {
+                    partidaYaIniciada = true;
+                    setTimeout(function() { mostrarBienvenida(false); }, 600);
+                }
+            } else if (data.partida_iniciada && !partidaYaIniciada) {
+                partidaYaIniciada = true;
+                setTimeout(function() { mostrarBienvenida(false); }, 600);
             }
-
-            // --- JUGADORES ---
             if (Array.isArray(data.jugadores_activos)) {
                 document.getElementById('jugadoresCount').textContent = data.jugadores_activos.length;
             }
-
-            // --- PARTIDA INICIADA: aviso grande ---
-            const ahoraIniciada = !!data.partida_iniciada;
-            if (ahoraIniciada && !partidaIniciadaAntes) {
-                reproducirSonidoAnuncio();
-                document.getElementById('anuncioTitulo').textContent = '🚀 ¡LA PARTIDA COMIENZA!';
-                document.getElementById('anuncioTexto').textContent = 'Atento a los números. ¡Buena suerte!';
-                document.getElementById('modalAnuncio').classList.add('active');
-                mostrarToast('🚀 ¡Partida iniciada!', 'success');
+            if (typeof data.cronometro === 'number' && data.cronometro > 0) {
+                const m = Math.floor(data.cronometro / 60), s = data.cronometro % 60;
+                document.getElementById('cronometroDisplay').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+            } else {
+                document.getElementById('cronometroDisplay').textContent = '--';
             }
-            partidaIniciadaAntes = ahoraIniciada;
-
-            // --- CRONÓMETRO ---
-            if (typeof data.cronometro === 'number') {
-                ultimoCronometro = data.cronometro;
-                if (data.cronometro > 0) {
-                    cronometroActivo = true;
-                    const m = Math.floor(data.cronometro / 60), s = data.cronometro % 60;
-                    document.getElementById('cronometroDisplay').textContent = String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
-                    const aviso = document.getElementById('avisoCronometro');
-                    document.getElementById('avisoCronometroTexto').textContent = '⏳ EMPIEZA EN ' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
-                    aviso.classList.add('show');
-                } else {
-                    document.getElementById('cronometroDisplay').textContent = '--';
-                    if (cronometroActivo) {
-                        cronometroActivo = false;
-                        document.getElementById('avisoCronometro').classList.remove('show');
-                        reproducirSonidoAnuncio();
-                        mostrarToast('🎯 ¡A JUGAR!', 'success');
-                    }
-                }
-            }
-
-            // --- PAUSA ---
-            const ahoraEnPausa = !!data.pausa;
-            if (ahoraEnPausa && !enPausaAntes) {
-                document.getElementById('avisoPausa').classList.add('show');
-                mostrarToast('⏸️ Partida en pausa', 'warning');
-                reproducirSonidoMensaje();
-            } else if (!ahoraEnPausa && enPausaAntes) {
-                document.getElementById('avisoPausa').classList.remove('show');
-                mostrarToast('▶️ Partida reanudada', 'success');
-            }
-            enPausaAntes = ahoraEnPausa;
-
-            // --- GANADORES ---
             if (typeof data.ganadores_count === 'number' && data.ganadores_count !== ultimoGanadoresCount) {
                 ultimoGanadoresCount = data.ganadores_count;
             }
-
-            // --- PARTIDA TERMINADA ---
             if (data.estado === 'terminada') {
                 document.getElementById('partidaTerminadaMensaje').textContent = data.mensaje_admin || 'La partida terminó.';
                 document.getElementById('modalPartidaTerminada').classList.add('active');
             }
-
-            // --- MENSAJE ADMIN ---
             if (data.mensaje_admin) {
                 const md = document.getElementById('adminMensaje');
                 md.textContent = '📢 ' + data.mensaje_admin; md.style.display = 'block';
@@ -510,9 +549,8 @@
                     cantadosSet.clear(); limpiarCartonCompleto();
                     document.getElementById('cantadosCount').textContent = '0';
                     actualizarUltimaBolaGrande(0); actualizarUltimasBolasScroll([]);
-                    document.getElementById('avisoCronometro').classList.remove('show');
-                    document.getElementById('avisoPausa').classList.remove('show');
-                    cronometroActivo = false; partidaIniciadaAntes = false; enPausaAntes = false;
+                    partidaYaIniciada = false;
+                    localStorage.removeItem('bingo_bienvenida_' + SALA_ID);
                     mostrarToast('🔄 Partida reiniciada', 'warning');
                 })
                 .subscribe();
@@ -636,14 +674,6 @@
             contenedor.appendChild(div);
         }
 
-        function solicitarDesbloquearChat() {
-            const m = prompt('📝 ¿Qué quieres comunicar?');
-            if (!m) return;
-            supabaseClient.from('solicitudes_chat').insert({ sala_id: SALA_ID, jugador: miNombre, mensaje: m, timestamp: Date.now() }).then(function() {
-                mostrarToast('📩 Solicitud enviada', 'warning');
-            });
-        }
-
         function toggleChat() {
             const p = document.getElementById('chatPanel'); p.classList.toggle('activo');
             if (p.classList.contains('activo')) {
@@ -677,7 +707,6 @@
         function cantarBingo() {
             if (eliminado) { mostrarToast('❌ Estás eliminado', 'error'); return; }
             if (miBingoEnviado) { mostrarToast('⚠️ Ya cantaste bingo', 'warning'); return; }
-            if (enPausaAntes) { mostrarToast('⏸️ Espera a que termine la pausa', 'warning'); return; }
             const marcadasPorCarton = obtenerCeldasMarcadasPorCarton();
             const validos = [];
             misCartones.forEach(function(cd, idx) {
@@ -694,10 +723,7 @@
                 }
                 if (cumple) validos.push(cd);
             });
-            if (validos.length === 0) {
-                mostrarToast('❌ No marcaste todas las celdas del patrón', 'error');
-                return;
-            }
+            if (validos.length === 0) { mostrarToast('❌ No marcaste todas las celdas del patrón', 'error'); return; }
             if (misCartones.length === 1 || validos.length === 1) {
                 insertarBingo(validos[0].id);
             } else {
@@ -712,11 +738,7 @@
         async function insertarBingo(cartonId) {
             miBingoEnviado = true;
             const { error } = await supabaseClient.from('bingos').insert({ sala_id: SALA_ID, carton_id: String(cartonId), jugador: miNombre, timestamp: Date.now(), estado: 'pendiente' });
-            if (error) {
-                miBingoEnviado = false;
-                mostrarToast('Error al enviar bingo', 'error');
-                return;
-            }
+            if (error) { miBingoEnviado = false; mostrarToast('Error al enviar bingo', 'error'); return; }
             mostrarToast('🎉 BINGO enviado, espera validación', 'success');
         }
 
@@ -752,8 +774,6 @@
             document.getElementById('loadingScreen').style.display = 'block';
             document.getElementById('loadingScreen').innerHTML = '<div class="icon">👋</div><h2>¡Hasta luego!</h2>';
             document.getElementById('chatFlotante').style.display = 'none';
-            document.getElementById('avisoCronometro').classList.remove('show');
-            document.getElementById('avisoPausa').classList.remove('show');
         }
 
         function limpiarParaNuevaPartida() {
@@ -785,7 +805,14 @@
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            if (SALA_ID && JUGADOR_NOMBRE) { miNombre = JUGADOR_NOMBRE; cargarCartones(); }
+            if (SALA_ID && JUGADOR_NOMBRE) {
+                miNombre = JUGADOR_NOMBRE;
+                cargarCartones();
+                const ta = document.getElementById('textoPedirHablar');
+                if (ta) ta.addEventListener('input', function() {
+                    document.getElementById('contadorPedirHablar').textContent = this.value.length;
+                });
+            }
         });
     </script>
 </body>
