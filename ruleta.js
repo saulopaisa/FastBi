@@ -66,26 +66,49 @@ function analizarPatron(p) {
     return 'Patrón personalizado (' + total + ' celdas)';
 }
 
-// ============ SUPABASE ============
+// ============ SUPABASE (a prueba de balas: select → update/insert) ============
 async function guardarPartidaEnSupabase() {
     try {
-        const { error } = await supabaseClient
+        var payload = {
+            sala_id: SALA_ID,
+            estado: window.partidaIniciada ? 'jugando' : 'configuracion',
+            cantados: window.cantados,
+            patron: window.patronBingo,
+            patron_nombre: window.patronNombre || null,
+            jugadores_activos: window.jugadoresActivos,
+            ultima_bola: window.cantados.length > 0 ? window.cantados[window.cantados.length - 1] : null,
+            partida_iniciada: window.partidaIniciada,
+            ganadores_count: window.ganadoresPartida,
+            pausa: window.enPausa,
+            timestamp: Date.now()
+        };
+
+        var { data: existente, error: errSel } = await supabaseClient
             .from('partidas')
-            .upsert({
-                sala_id: SALA_ID,
-                estado: window.partidaIniciada ? 'jugando' : 'configuracion',
-                cantados: window.cantados,
-                patron: window.patronBingo,
-                patron_nombre: window.patronNombre || null,
-                jugadores_activos: window.jugadoresActivos,
-                ultima_bola: window.cantados.length > 0 ? window.cantados[window.cantados.length - 1] : null,
-                partida_iniciada: window.partidaIniciada,
-                ganadores_count: window.ganadoresPartida,
-                pausa: window.enPausa,
-                timestamp: Date.now()
-            }, { onConflict: 'sala_id' });
-        if (error) console.error('Error guardando partida:', error);
-    } catch (e) { console.error('Error:', e); }
+            .select('sala_id')
+            .eq('sala_id', SALA_ID)
+            .limit(1);
+
+        if (errSel) {
+            console.error('Error SELECT partidas:', errSel);
+            return;
+        }
+
+        if (existente && existente.length > 0) {
+            var { error: errUpd } = await supabaseClient
+                .from('partidas')
+                .update(payload)
+                .eq('sala_id', SALA_ID);
+            if (errUpd) console.error('Error UPDATE partidas:', errUpd);
+        } else {
+            var { error: errIns } = await supabaseClient
+                .from('partidas')
+                .insert(payload);
+            if (errIns) console.error('Error INSERT partidas:', errIns);
+        }
+    } catch (e) {
+        console.error('Excepción guardando partida:', e);
+    }
 }
 
 async function cargarPartidaDesdeSupabase() {
@@ -562,7 +585,6 @@ window.notificarRevisionJugador = function() { mostrarToast('🔍 Revisando cart
 
 // ============ VALIDACIÓN REAL DE BINGO ============
 async function validarBingoReal(cartonId) {
-    // Lee el cartón y compara con cantados + patrón
     var { data: cartonData, error } = await supabaseClient.from('cartones').select('*').eq('sala_id', SALA_ID).eq('id', cartonId).limit(1);
     if (error || !cartonData || cartonData.length === 0) return { valido: false, motivo: 'Cartón no encontrado' };
     var carton = cartonData[0];
@@ -592,7 +614,6 @@ document.addEventListener('DOMContentLoaded', function() {
             var bingo = payload.new;
             if (!bingo || !bingo.jugador) return;
 
-            // Deduplicación: si ya alertamos sobre este jugador en < 2s, ignorar
             var ahora = Date.now();
             if (window.bingosRecientes[bingo.jugador] && (ahora - window.bingosRecientes[bingo.jugador]) < 2000) return;
             window.bingosRecientes[bingo.jugador] = ahora;
@@ -600,7 +621,6 @@ document.addEventListener('DOMContentLoaded', function() {
             reproducirAudioBingoManual(bingo.jugador);
             mostrarToast('🚨 ¡BINGO de ' + bingo.jugador + '!', 'error');
 
-            // Cargar el cartón completo para mostrar el minicartón
             var cartonId = parseInt(bingo.carton_id);
             var cartonCompleto = null;
             if (!isNaN(cartonId)) {
@@ -610,7 +630,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             window.cartonEnAlerta = cartonCompleto || { asignado_a: bingo.jugador, numero: bingo.carton_id };
 
-            // Mostrar alertas
             var aj = document.getElementById('alertaJugadorMobile');
             var ac = document.getElementById('alertaCartonMobile');
             var ab = document.getElementById('alertaBingoMobile');
@@ -618,7 +637,6 @@ document.addEventListener('DOMContentLoaded', function() {
             if (ac) ac.textContent = '🎫 Cartón ID: ' + bingo.carton_id;
             if (ab) ab.style.display = 'block';
 
-            // Validación real
             var validacion = await validarBingoReal(cartonId);
             if (!validacion.valido) {
                 mostrarToast('⚠️ Ojo: ' + validacion.motivo, 'error');
@@ -641,7 +659,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
             document.getElementById('btnAprobar_' + idBtn).onclick = function() {
                 supabaseClient.from('chat').insert({ sala_id: SALA_ID, mensaje: '🙋 ' + jugador + ': ' + mensaje, admin: false, jugador: jugador, timestamp: Date.now() }).then(function() {
-                    // Desbloquear chat del jugador
                     supabaseClient.from('chat_desbloqueos').upsert({ sala_id: SALA_ID, jugador: jugador, desbloqueado: true, duracion: 300, timestamp: Date.now() }, { onConflict: 'sala_id,jugador' }).then(function(){});
                     notificacion.remove();
                     mostrarToast('✅ Mostrado en chat y chat desbloqueado', 'success');
