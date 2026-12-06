@@ -3,21 +3,22 @@
 var pestanaActual = 'config';
 var intervaloCronometroVisual = null;
 var intervaloCronometroRuleta = null;
+var cronometroModoActual = null; // 'inicio' | 'programado' | 'pausa' | null
 
 // ============ NAVEGACIÓN ============
 function navegarA(seccion) {
     document.querySelectorAll('.nav-item').forEach(function(n) { n.classList.remove('activo'); });
-    
+
     var navId = 'navConfig';
     if (seccion === 'ruleta') navId = 'navRuleta';
     else if (seccion === 'verificar') navId = 'navVerificar';
     else if (seccion === 'chat') navId = 'navChat';
-    
+
     var navEl = document.getElementById(navId);
     if (navEl) navEl.classList.add('activo');
-    
+
     document.querySelectorAll('.section-config, .section-ruleta').forEach(function(s) { s.classList.remove('activo'); });
-    
+
     if (seccion === 'config') {
         document.getElementById('sectionConfig').classList.add('activo');
     } else if (seccion === 'ruleta') {
@@ -37,11 +38,11 @@ function navegarA(seccion) {
 function generarLinkSala() {
     var salaId = localStorage.getItem('salaActiva') || 'bingo-default';
     var base = location.origin + location.pathname.replace(/[^\/]*$/, '');
-    var link = base + 'jugador.html?sala=' + encodeURIComponent(salaId);
+    var link = base + 'jugador.html?sala=' + encodeURIComponent(salaId) + '&jugador=NOMBRE';
     navigator.clipboard.writeText(link).then(function() {
-        alert('✅ Link de sala copiado:\n\n' + link);
+        alert('✅ Link de sala copiado:\n\n' + link + '\n\nReemplaza NOMBRE por el nombre del jugador antes de enviarlo.');
     }).catch(function() {
-        prompt('📋 Copia este link:', link);
+        prompt('📋 Copia este link y reemplaza NOMBRE:', link);
     });
 }
 
@@ -50,7 +51,7 @@ function verificarPartidaVigente() {
     var aviso = document.getElementById('partidaVigente');
     var btnComenzar = document.getElementById('btnComenzarPartida');
     var btnReiniciarConfig = document.getElementById('btnReiniciarPartida');
-    
+
     if (window.partidaIniciada) {
         if (aviso) aviso.style.display = 'block';
         if (btnComenzar) {
@@ -72,19 +73,16 @@ function verificarPartidaVigente() {
     }
 }
 
-// ============ COMENZAR PARTIDA ============
+// ============ COMENZAR PARTIDA (con cronómetro 60s + AUTO) ============
 function comenzarPartida() {
-    if (window.etapaActual < 3) {
-        alert('⚠️ Primero configura jugadores y patrón.');
-        return;
-    }
-    if (window.partidaIniciada) {
-        mostrarToast('⚠️ La partida ya está iniciada', 'error');
-        return;
-    }
-    
+    if (window.etapaActual < 3) { alert('⚠️ Primero configura jugadores y patrón.'); return; }
+    if (window.partidaIniciada) { mostrarToast('⚠️ La partida ya está iniciada', 'error'); return; }
+
     window.partidaIniciada = true;
-    
+    window.enPausa = false;
+    window.cronometroRestante = 60;
+    cronometroModoActual = 'inicio';
+
     var btnComenzar = document.getElementById('btnComenzarPartida');
     if (btnComenzar) {
         btnComenzar.disabled = true;
@@ -92,75 +90,149 @@ function comenzarPartida() {
         btnComenzar.style.animation = 'none';
         btnComenzar.style.boxShadow = 'none';
     }
-    
-    var btnAuto = document.getElementById('btnAutoMobile');
-    var btnManual = document.getElementById('drawBtnMobile');
-    var btnProg = document.getElementById('btnProgramarMobile');
+
     var btnReiniciar = document.getElementById('btnReiniciarRuleta');
-    
-    if (btnAuto) { btnAuto.disabled = false; btnAuto.onclick = window.iniciarBingoAutomatico; }
-    if (btnManual) { btnManual.disabled = false; btnManual.style.opacity = '1'; btnManual.style.pointerEvents = 'all'; }
-    if (btnProg) btnProg.disabled = false;
     if (btnReiniciar) btnReiniciar.style.display = 'block';
-    
+
     var btnReiniciarConfig = document.getElementById('btnReiniciarPartida');
     if (btnReiniciarConfig) btnReiniciarConfig.style.display = 'block';
-    
-    // Guardar en Supabase
+
+    // Mostrar cronómetro visual
+    var cronVisual = document.getElementById('cronometroVisual');
+    var cronVisualRuleta = document.getElementById('cronometroVisualRuleta');
+    if (cronVisual) cronVisual.style.display = 'block';
+    if (cronVisualRuleta) cronVisualRuleta.style.display = 'block';
+
+    // Guardar en Supabase: partida iniciada + cronometro=60 + pausa=false
     supabaseClient.from('partidas').upsert({
         sala_id: SALA_ID,
         estado: 'jugando',
         cantados: window.cantados || [],
         patron: window.patronBingo || [],
+        patron_nombre: window.patronNombre || analizarPatron(window.patronBingo),
         jugadores_activos: window.jugadoresActivos || [],
         partida_iniciada: true,
+        cronometro: 60,
+        pausa: false,
         timestamp: Date.now()
-    }).then(function() {});
-    
+    }, { onConflict: 'sala_id' }).then(function() {});
+
+    // Arrancar cuenta regresiva de 60s (sincroniza con Supabase cada segundo)
+    iniciarCronometroInicio(60, function() {
+        // Al llegar a 0: detener AUTO y activar pausa
+        if (window.detenerBingoAutomatico) window.detenerBingoAutomatico();
+        activarPausaAdmin(60);
+    });
+
+    // Arrancar AUTO automáticamente después de 1.5s (para que el jugador vea la bienvenida)
+    setTimeout(function() {
+        if (window.iniciarBingoAutomatico) window.iniciarBingoAutomatico();
+    }, 1500);
+
     if (typeof actualizarEtapas === 'function') actualizarEtapas();
     verificarPartidaVigente();
     navegarA('ruleta');
-    mostrarToast('▶️ Partida iniciada', 'success');
+    mostrarToast('▶️ Partida iniciada. Primera ronda automática en 60s', 'success');
+}
+
+// ============ CRONÓMETRO DE INICIO ============
+function iniciarCronometroInicio(segundos, alTerminar) {
+    if (window.intervaloCronometroVisual) clearInterval(window.intervaloCronometroVisual);
+    var tiempo = segundos;
+    cronometroModoActual = 'inicio';
+
+    function tick() {
+        actualizarCronometroConfig(tiempo, segundos);
+        actualizarCronometroRuleta(tiempo, segundos);
+        supabaseClient.from('partidas').update({ cronometro: tiempo }).eq('sala_id', SALA_ID).then(function(){});
+        if (tiempo <= 0) {
+            clearInterval(window.intervaloCronometroVisual);
+            window.intervaloCronometroVisual = null;
+            var c1 = document.getElementById('cronometroVisual');
+            var c2 = document.getElementById('cronometroVisualRuleta');
+            if (c1) c1.style.display = 'none';
+            if (c2) c2.style.display = 'none';
+            cronometroModoActual = null;
+            if (typeof alTerminar === 'function') alTerminar();
+            return;
+        }
+        tiempo--;
+    }
+    tick();
+    window.intervaloCronometroVisual = setInterval(tick, 1000);
+}
+
+// ============ PAUSA DEL ADMIN (después de la primera ronda) ============
+function activarPausaAdmin(segundos) {
+    window.enPausa = true;
+    cronometroModoActual = 'pausa';
+    supabaseClient.from('partidas').update({ pausa: true }).eq('sala_id', SALA_ID).then(function(){});
+    mostrarToast('⏸️ Pausa: elige MANUAL o AUTO', 'warning');
+
+    var btnAuto = document.getElementById('btnAutoMobile');
+    var btnManual = document.getElementById('drawBtnMobile');
+    if (btnAuto) {
+        btnAuto.disabled = false;
+        btnAuto.textContent = '🤖 AUTO';
+        btnAuto.style.background = 'linear-gradient(135deg, #8b5cf6, #7c3aed)';
+        btnAuto.onclick = function() { window.iniciarBingoAutomatico(); };
+    }
+    if (btnManual) {
+        btnManual.disabled = false;
+        btnManual.style.opacity = '1';
+        btnManual.style.pointerEvents = 'all';
+    }
+
+    setTimeout(function() {
+        window.enPausa = false;
+        cronometroModoActual = null;
+        supabaseClient.from('partidas').update({ pausa: false }).eq('sala_id', SALA_ID).then(function(){});
+        actualizarUIMovil();
+    }, segundos * 1000);
 }
 
 // ============ REINICIAR PARTIDA ============
 function reiniciarPartida() {
-    if (!confirm('⚠️ ¿Reiniciar la partida?\n\nSe limpiarán todos los números cantados.')) return;
-    if (window.reiniciarPartidaGlobal) { window.reiniciarPartidaGlobal(); }
-    else {
-        window.cantados = [];
-        window.partidaIniciada = false;
-        window.modoAutomatico = false;
-        if (typeof limpiarTableroCompleto === 'function') limpiarTableroCompleto();
-        if (typeof actualizarUltimaBolaGrande === 'function') actualizarUltimaBolaGrande();
-        if (typeof actualizarUltimasBolasChicas === 'function') actualizarUltimasBolasChicas();
-        supabaseClient.from('partidas').delete().eq('sala_id', SALA_ID).then(function() {});
-    }
-    
+    if (!confirm('⚠️ ¿Reiniciar la partida?\n\nSe limpiarán TODOS los números cantados y el patrón. Los jugadores verán un aviso.')) return;
+
+    // Limpiar todo vía reiniciarPartidaGlobal (que también limpia patrón en memoria)
+    if (window.reiniciarPartidaGlobal) window.reiniciarPartidaGlobal();
+
+    // Limpiar cronómetro visual
+    if (window.intervaloCronometroVisual) { clearInterval(window.intervaloCronometroVisual); window.intervaloCronometroVisual = null; }
+    if (window.intervaloCronometroRuleta) { clearInterval(window.intervaloCronometroRuleta); window.intervaloCronometroRuleta = null; }
+    cronometroModoActual = null;
+    var c1 = document.getElementById('cronometroVisual'); if (c1) c1.style.display = 'none';
+    var c2 = document.getElementById('cronometroVisualRuleta'); if (c2) c2.style.display = 'none';
+
+    // Resetear botones de ruleta
     var btnProg = document.getElementById('btnProgramarMobile');
     if (btnProg) { btnProg.textContent = '⏰ PROGRAMAR'; btnProg.disabled = true; }
-    
+
     var btnAuto = document.getElementById('btnAutoMobile');
     if (btnAuto) {
         btnAuto.textContent = '🤖 AUTO';
         btnAuto.style.background = 'linear-gradient(135deg, #8b5cf6, #7c3aed)';
-        btnAuto.onclick = window.iniciarBingoAutomatico;
+        btnAuto.onclick = function() { window.iniciarBingoAutomatico(); };
         btnAuto.disabled = true;
     }
-    
+
+    var btnManual = document.getElementById('drawBtnMobile');
+    if (btnManual) { btnManual.disabled = true; btnManual.style.opacity = '0.5'; }
+
     var btnReiniciarRuleta = document.getElementById('btnReiniciarRuleta');
     if (btnReiniciarRuleta) btnReiniciarRuleta.style.display = 'none';
-    
+
     var btnReiniciarConfig = document.getElementById('btnReiniciarPartida');
     if (btnReiniciarConfig) btnReiniciarConfig.style.display = 'none';
-    
+
     verificarPartidaVigente();
     actualizarUIMovil();
     navegarA('config');
     mostrarToast('🔄 Partida reiniciada', 'success');
 }
 
-// ============ CRONÓMETRO ============
+// ============ CRONÓMETRO VISUAL ============
 function actualizarCronometroConfig(tiempo, tiempoTotal) {
     var mins = Math.floor(tiempo / 60), segs = tiempo % 60;
     var el = document.getElementById('cronometroVisualTiempo');
@@ -177,15 +249,15 @@ function actualizarCronometroRuleta(tiempo, tiempoTotal) {
     if (prog) prog.style.width = ((tiempoTotal - tiempo) / tiempoTotal) * 100 + '%';
 }
 
-// ============ PROGRAMAR JUEGO ============
+// ============ PROGRAMAR JUEGO (manual, para uso posterior) ============
 function programarJuegoMobile() {
     if (!window.partidaIniciada) { alert('⚠️ Primero inicia la partida'); return; }
     if (window.modoAutomatico && window.detenerBingoAutomatico) { window.detenerBingoAutomatico(); }
-    
+
     var inputEl = document.getElementById('minutosInicioMobile');
     var valor = inputEl.value.trim();
     var tiempoTotal;
-    
+
     if (valor.includes(':')) {
         var partes = valor.split(':');
         tiempoTotal = (parseInt(partes[0]) || 0) * 60 + (parseInt(partes[1]) || 0);
@@ -194,52 +266,33 @@ function programarJuegoMobile() {
         if (isNaN(num) || num <= 0) { alert('Ingresa un tiempo válido\nEj: 2:30 o 5'); return; }
         tiempoTotal = Math.round(num * 60);
     }
-    
+
     if (tiempoTotal <= 0) { alert('El tiempo debe ser mayor a 0'); return; }
-    
+
     var mins = Math.floor(tiempoTotal / 60), segs = tiempoTotal % 60;
     var tiempoStr = mins > 0 ? mins + ' min ' + segs + ' seg' : segs + ' seg';
-    
+
     var cronVisual = document.getElementById('cronometroVisual');
     var cronVisualRuleta = document.getElementById('cronometroVisualRuleta');
     if (cronVisual) cronVisual.style.display = 'block';
     if (cronVisualRuleta) cronVisualRuleta.style.display = 'block';
-    
-    var tiempo = tiempoTotal;
-    actualizarCronometroConfig(tiempo, tiempoTotal);
-    actualizarCronometroRuleta(tiempo, tiempoTotal);
-    
-    supabaseClient.from('partidas').update({ cronometro: tiempo }).eq('sala_id', SALA_ID).then(function() {});
-    
+
     var btnProg = document.getElementById('btnProgramarMobile');
     if (btnProg) { btnProg.textContent = '⏳ ESPERANDO...'; btnProg.disabled = true; }
-    
+
     var btnAuto = document.getElementById('btnAutoMobile');
     var btnManual = document.getElementById('drawBtnMobile');
     if (btnAuto) btnAuto.disabled = true;
     if (btnManual) { btnManual.disabled = true; btnManual.style.opacity = '0.5'; }
-    
-    if (intervaloCronometroVisual) clearInterval(intervaloCronometroVisual);
-    
-    intervaloCronometroVisual = setInterval(function() {
-        tiempo--;
-        actualizarCronometroConfig(tiempo, tiempoTotal);
-        actualizarCronometroRuleta(tiempo, tiempoTotal);
-        supabaseClient.from('partidas').update({ cronometro: tiempo }).eq('sala_id', SALA_ID).then(function() {});
-        
-        if (tiempo <= 0) {
-            clearInterval(intervaloCronometroVisual);
-            intervaloCronometroVisual = null;
-            if (cronVisual) cronVisual.style.display = 'none';
-            if (cronVisualRuleta) cronVisualRuleta.style.display = 'none';
-            if (btnProg) { btnProg.textContent = '⏰ PROGRAMAR'; btnProg.disabled = false; }
-            if (btnAuto) { btnAuto.disabled = false; btnAuto.onclick = window.iniciarBingoAutomatico; }
-            if (btnManual) { btnManual.disabled = false; btnManual.style.opacity = '1'; btnManual.style.pointerEvents = 'all'; }
-            if ('speechSynthesis' in window) { var msg = new SpeechSynthesisUtterance('¡Es hora!'); msg.lang = 'es-ES'; window.speechSynthesis.speak(msg); }
-            mostrarToast('▶️ ¡Juego iniciado!', 'success');
-        }
-    }, 1000);
-    
+
+    iniciarCronometroInicio(tiempoTotal, function() {
+        if (btnProg) { btnProg.textContent = '⏰ PROGRAMAR'; btnProg.disabled = false; }
+        if (btnAuto) { btnAuto.disabled = false; btnAuto.onclick = function() { window.iniciarBingoAutomatico(); }; }
+        if (btnManual) { btnManual.disabled = false; btnManual.style.opacity = '1'; btnManual.style.pointerEvents = 'all'; }
+        if ('speechSynthesis' in window) { var msg = new SpeechSynthesisUtterance('¡Es hora!'); msg.lang = 'es-ES'; window.speechSynthesis.speak(msg); }
+        mostrarToast('▶️ ¡Juego iniciado!', 'success');
+    });
+
     mostrarToast('⏰ Cronómetro: ' + tiempoStr, 'success');
 }
 
@@ -290,16 +343,19 @@ function enviarChat() {
     var input = document.getElementById('chatInput');
     var mensaje = input.value.trim();
     if (!mensaje) return;
-    
-    supabaseClient.from('chat').insert({
+    escribirMensajeAdmin(mensaje);
+    input.value = '';
+    input.style.height = 'auto';
+}
+
+function escribirMensajeAdmin(mensaje, jugador) {
+    return supabaseClient.from('chat').insert({
         sala_id: SALA_ID,
         mensaje: '📢 ' + mensaje,
         admin: true,
         sistema: false,
+        jugador: jugador || null,
         timestamp: Date.now()
-    }).then(function() {
-        input.value = '';
-        input.style.height = 'auto';
     });
 }
 
@@ -336,7 +392,7 @@ function escucharChat() {
         });
         contenedor.scrollTop = contenedor.scrollHeight;
     });
-    
+
     // Escuchar nuevos mensajes
     supabaseClient.channel('chat-ruleta-' + SALA_ID)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
@@ -371,7 +427,7 @@ function actualizarUIMovil() {
     var juegoListo = window.etapaActual >= 3;
     var enPausa = window.enPausa || false;
     var partidaIniciada = window.partidaIniciada || false;
-    
+
     if (window.jugadoresActivos && window.jugadoresActivos.length > 0) {
         var txt = document.getElementById('statusJugadoresTexto');
         var check = document.getElementById('statusJugadoresCheck');
@@ -380,24 +436,24 @@ function actualizarUIMovil() {
         if (check) check.textContent = '✅';
         if (card) card.classList.add('completado');
     }
-    
+
     if (window.patronBingo && window.patronBingo.some(function(x) { return x; })) {
-        var txt = document.getElementById('statusPatronTexto');
-        var check = document.getElementById('statusPatronCheck');
-        var card = document.getElementById('statusPatronCard');
-        if (txt) txt.textContent = 'Configurado';
-        if (check) check.textContent = '✅';
-        if (card) card.classList.add('completado');
+        var txt2 = document.getElementById('statusPatronTexto');
+        var check2 = document.getElementById('statusPatronCheck');
+        var card2 = document.getElementById('statusPatronCard');
+        if (txt2) txt2.textContent = 'Configurado';
+        if (check2) check2.textContent = '✅';
+        if (card2) card2.classList.add('completado');
     }
-    
+
     setDisabled('btnEtapa2Mobile', !(window.etapaActual >= 2));
     setDisabled('btnProgramarMobile', !juegoListo || enPausa || !partidaIniciada);
     setDisabled('btnAutoMobile', !juegoListo || enPausa || !partidaIniciada);
     setDisabled('drawBtnMobile', !juegoListo || enPausa || !partidaIniciada);
-    
+
     var navRuleta = document.getElementById('navRuleta');
     if (navRuleta) { navRuleta.style.opacity = juegoListo ? '1' : '0.5'; navRuleta.style.pointerEvents = juegoListo ? 'all' : 'none'; }
-    
+
     verificarPartidaVigente();
 }
 
@@ -436,23 +492,23 @@ document.addEventListener('DOMContentLoaded', function() {
     inicializarTableroMovil();
     verificarPartidaVigente();
     autoAjustarTextarea();
-    
+
     var cronVisual = document.getElementById('cronometroVisual');
     var cronVisualRuleta = document.getElementById('cronometroVisualRuleta');
     if (cronVisual) cronVisual.style.display = 'none';
     if (cronVisualRuleta) cronVisualRuleta.style.display = 'none';
-    
+
     setInterval(function() {
         actualizarUIMovil();
-        inicializarTableroMovil();
-        
+        actualizarTableroMovil(); // ← solo actualiza las que cambiaron (no reconstruye)
+
         var total = window.cantados ? window.cantados.length : 0;
         var el = document.getElementById('totalCantadosMobile');
         if (el) el.textContent = total + '/75';
-        
+
         var oc = document.getElementById('onlineCountMobile');
         if (oc && window.jugadoresActivos) oc.textContent = '👥 ' + window.jugadoresActivos.length;
-        
+
         var alertaPC = document.getElementById('alertaBingo');
         var alertaMobile = document.getElementById('alertaBingoMobile');
         if (alertaPC && alertaMobile && alertaPC.style.display === 'block') {
