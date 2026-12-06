@@ -97,34 +97,42 @@ function comenzarPartida() {
     var btnReiniciarConfig = document.getElementById('btnReiniciarPartida');
     if (btnReiniciarConfig) btnReiniciarConfig.style.display = 'block';
 
-    // Mostrar cronómetro visual
     var cronVisual = document.getElementById('cronometroVisual');
     var cronVisualRuleta = document.getElementById('cronometroVisualRuleta');
     if (cronVisual) cronVisual.style.display = 'block';
     if (cronVisualRuleta) cronVisualRuleta.style.display = 'block';
 
-    // Guardar en Supabase: partida iniciada + cronometro=60 + pausa=false
-    supabaseClient.from('partidas').upsert({
+    // === FIX: select → update/insert (sin upsert, sin 400) ===
+    var payload = {
         sala_id: SALA_ID,
         estado: 'jugando',
         cantados: window.cantados || [],
         patron: window.patronBingo || [],
-        patron_nombre: window.patronNombre || analizarPatron(window.patronBingo),
+        patron_nombre: window.patronNombre || (typeof analizarPatron === 'function' ? analizarPatron(window.patronBingo) : null),
         jugadores_activos: window.jugadoresActivos || [],
         partida_iniciada: true,
         cronometro: 60,
         pausa: false,
         timestamp: Date.now()
-    }, { onConflict: 'sala_id' }).then(function() {});
+    };
+    supabaseClient.from('partidas').select('sala_id').eq('sala_id', SALA_ID).limit(1).then(async function(res) {
+        if (res.error) { console.error('Error SELECT partidas (comenzar):', res.error); return; }
+        if (res.data && res.data.length > 0) {
+            var { error: errUpd } = await supabaseClient.from('partidas').update(payload).eq('sala_id', SALA_ID);
+            if (errUpd) console.error('Error UPDATE partidas (comenzar):', errUpd);
+        } else {
+            var { error: errIns } = await supabaseClient.from('partidas').insert(payload);
+            if (errIns) console.error('Error INSERT partidas (comenzar):', errIns);
+        }
+    });
 
-    // Arrancar cuenta regresiva de 60s (sincroniza con Supabase cada segundo)
+    // Arrancar cuenta regresiva de 60s
     iniciarCronometroInicio(60, function() {
-        // Al llegar a 0: detener AUTO y activar pausa
         if (window.detenerBingoAutomatico) window.detenerBingoAutomatico();
         activarPausaAdmin(60);
     });
 
-    // Arrancar AUTO automáticamente después de 1.5s (para que el jugador vea la bienvenida)
+    // Arrancar AUTO automáticamente después de 1.5s
     setTimeout(function() {
         if (window.iniciarBingoAutomatico) window.iniciarBingoAutomatico();
     }, 1500);
@@ -144,6 +152,7 @@ function iniciarCronometroInicio(segundos, alTerminar) {
     function tick() {
         actualizarCronometroConfig(tiempo, segundos);
         actualizarCronometroRuleta(tiempo, segundos);
+        // sync con Supabase (update, no upsert)
         supabaseClient.from('partidas').update({ cronometro: tiempo }).eq('sala_id', SALA_ID).then(function(){});
         if (tiempo <= 0) {
             clearInterval(window.intervaloCronometroVisual);
@@ -195,17 +204,14 @@ function activarPausaAdmin(segundos) {
 function reiniciarPartida() {
     if (!confirm('⚠️ ¿Reiniciar la partida?\n\nSe limpiarán TODOS los números cantados y el patrón. Los jugadores verán un aviso.')) return;
 
-    // Limpiar todo vía reiniciarPartidaGlobal (que también limpia patrón en memoria)
     if (window.reiniciarPartidaGlobal) window.reiniciarPartidaGlobal();
 
-    // Limpiar cronómetro visual
     if (window.intervaloCronometroVisual) { clearInterval(window.intervaloCronometroVisual); window.intervaloCronometroVisual = null; }
     if (window.intervaloCronometroRuleta) { clearInterval(window.intervaloCronometroRuleta); window.intervaloCronometroRuleta = null; }
     cronometroModoActual = null;
     var c1 = document.getElementById('cronometroVisual'); if (c1) c1.style.display = 'none';
     var c2 = document.getElementById('cronometroVisualRuleta'); if (c2) c2.style.display = 'none';
 
-    // Resetear botones de ruleta
     var btnProg = document.getElementById('btnProgramarMobile');
     if (btnProg) { btnProg.textContent = '⏰ PROGRAMAR'; btnProg.disabled = true; }
 
@@ -369,7 +375,6 @@ function limpiarChat() {
 }
 
 function escucharChat() {
-    // Cargar mensajes existentes
     supabaseClient.from('chat').select('*').eq('sala_id', SALA_ID).order('id', { ascending: false }).limit(50).then(function(result) {
         var contenedor = document.getElementById('chatMensajes');
         if (!contenedor) return;
@@ -393,7 +398,6 @@ function escucharChat() {
         contenedor.scrollTop = contenedor.scrollHeight;
     });
 
-    // Escuchar nuevos mensajes
     supabaseClient.channel('chat-ruleta-' + SALA_ID)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
             var msg = payload.new;
@@ -476,6 +480,17 @@ function inicializarTableroMovil() {
     }
 }
 
+function actualizarTableroMovil() {
+    var grid = document.getElementById('historyGridMobile');
+    if (!grid) return;
+    if (grid.children.length !== 75) { inicializarTableroMovil(); return; }
+    for (var i = 1; i <= 75; i++) {
+        var celda = grid.children[i - 1];
+        var debeEstar = window.cantados && window.cantados.indexOf(i) !== -1;
+        if (debeEstar !== celda.classList.contains('cantada')) celda.classList.toggle('cantada', debeEstar);
+    }
+}
+
 // ============ AUTO-AJUSTAR TEXTAREA ============
 function autoAjustarTextarea() {
     var textarea = document.getElementById('chatInput');
@@ -500,7 +515,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     setInterval(function() {
         actualizarUIMovil();
-        actualizarTableroMovil(); // ← solo actualiza las que cambiaron (no reconstruye)
+        actualizarTableroMovil(); // solo actualiza las que cambiaron
 
         var total = window.cantados ? window.cantados.length : 0;
         var el = document.getElementById('totalCantadosMobile');
