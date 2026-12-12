@@ -8,6 +8,9 @@ var cronometroModoActual = null;
 // Configuración de pausa: cada cuántos números se hace la pausa automática
 var PAUSA_CADA = 15;
 
+// Deduplicación de mensajes del chat (para no duplicar si Realtime también entrega el INSERT)
+var idsMensajesChatVistos = new Set();
+
 // ============ NAVEGACIÓN ============
 function navegarA(seccion) {
     document.querySelectorAll('.nav-item').forEach(function(n) { n.classList.remove('activo'); });
@@ -354,26 +357,55 @@ function enviarChat() {
     var input = document.getElementById('chatInput');
     var mensaje = input.value.trim();
     if (!mensaje) return;
-    escribirMensajeAdmin(mensaje);
-    input.value = '';
-    input.style.height = 'auto';
+
+    escribirMensajeAdmin(mensaje).then(function(res) {
+        if (res.error) {
+            console.error('Error enviando chat (admin):', res.error);
+            mostrarToast('❌ No se pudo enviar: ' + (res.error.message || 'error'), 'error');
+            return;
+        }
+
+        // Refresco inmediato en el DOM (no esperar a Realtime)
+        agregarMensajeAdminAlDOM('📢 ' + mensaje, new Date().toLocaleTimeString());
+
+        input.value = '';
+        input.style.height = 'auto';
+    });
 }
 
 function escribirMensajeAdmin(mensaje, jugador) {
-    return supabaseClient.from('chat').insert({
+    var payload = {
         sala_id: SALA_ID,
         mensaje: '📢 ' + mensaje,
         admin: true,
         sistema: false,
-        jugador: jugador || null,
         timestamp: Date.now()
-    });
+    };
+    if (jugador) payload.jugador = jugador;
+    return supabaseClient.from('chat').insert(payload);
+}
+
+function agregarMensajeAdminAlDOM(texto, hora) {
+    var contenedor = document.getElementById('chatMensajes');
+    if (!contenedor) return;
+    var vacio = contenedor.querySelector('.chat-vacio');
+    if (vacio) vacio.remove();
+    var div = document.createElement('div');
+    div.className = 'msg-item msg-admin';
+    div.textContent = texto;
+    var ts = document.createElement('div');
+    ts.className = 'msg-timestamp';
+    ts.textContent = hora;
+    div.appendChild(ts);
+    contenedor.appendChild(div);
+    contenedor.scrollTop = contenedor.scrollHeight;
 }
 
 function limpiarChat() {
     if (confirm('¿Borrar toda la conversación del chat?')) {
         supabaseClient.from('chat').delete().eq('sala_id', SALA_ID).then(function() {
             document.getElementById('chatMensajes').innerHTML = '<p class="chat-vacio">Chat limpio</p>';
+            idsMensajesChatVistos.clear();
             mostrarToast('🗑️ Chat borrado', 'success');
         });
     }
@@ -388,18 +420,8 @@ function escucharChat() {
             return;
         }
         contenedor.innerHTML = '';
-        result.data.reverse().forEach(function(msg) {
-            var div = document.createElement('div');
-            if (msg.sistema) { div.className = 'msg-item msg-sistema'; }
-            else if (msg.admin) { div.className = 'msg-item msg-admin'; }
-            else { div.className = 'msg-item msg-jugador'; }
-            div.textContent = msg.mensaje;
-            var ts = document.createElement('div');
-            ts.className = 'msg-timestamp';
-            ts.textContent = new Date(msg.timestamp).toLocaleTimeString();
-            div.appendChild(ts);
-            contenedor.appendChild(div);
-        });
+        idsMensajesChatVistos.clear();
+        result.data.reverse().forEach(function(msg) { agregarMensajeAlChat(contenedor, msg); });
         contenedor.scrollTop = contenedor.scrollHeight;
     });
 
@@ -408,19 +430,25 @@ function escucharChat() {
             var msg = payload.new;
             var contenedor = document.getElementById('chatMensajes');
             if (!contenedor) return;
-            var div = document.createElement('div');
-            if (msg.sistema) { div.className = 'msg-item msg-sistema'; }
-            else if (msg.admin) { div.className = 'msg-item msg-admin'; }
-            else { div.className = 'msg-item msg-jugador'; }
-            div.textContent = msg.mensaje;
-            var ts = document.createElement('div');
-            ts.className = 'msg-timestamp';
-            ts.textContent = new Date(msg.timestamp).toLocaleTimeString();
-            div.appendChild(ts);
-            contenedor.appendChild(div);
+            if (idsMensajesChatVistos.has(String(msg.id))) return;
+            agregarMensajeAlChat(contenedor, msg);
             contenedor.scrollTop = contenedor.scrollHeight;
         })
         .subscribe();
+}
+
+function agregarMensajeAlChat(contenedor, msg) {
+    idsMensajesChatVistos.add(String(msg.id));
+    var div = document.createElement('div');
+    if (msg.sistema) { div.className = 'msg-item msg-sistema'; }
+    else if (msg.admin) { div.className = 'msg-item msg-admin'; }
+    else { div.className = 'msg-item msg-jugador'; }
+    div.textContent = msg.mensaje;
+    var ts = document.createElement('div');
+    ts.className = 'msg-timestamp';
+    ts.textContent = new Date(msg.timestamp).toLocaleTimeString();
+    div.appendChild(ts);
+    contenedor.appendChild(div);
 }
 
 // ============ COPIAR SALA ============
