@@ -264,12 +264,10 @@
 
     <script>
         const SUPABASE_URL = 'https://yoakkyizazpyboxqkuhg.supabase.co';
-        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvYWtreWl6YXBweWJveHFrdWhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4MDMyNjUsImV4cCI6MjEwMjM3OTI2NX0.a99WU6PvuwwhBpf-PCodZ-gfiFM-dxEvq245_SB7i3U';
+        // ===== FIX: publishable key (reemplaza la anon key legacy que Supabase ya rechaza) =====
+        const SUPABASE_ANON_KEY = 'sb_publishable_JPON7MZfX4aSk3NwHO6P7w_w25edH66';
 
-        // ===== FIX: el jugador NO usa sesión de Auth.
-        // Se crea el cliente con persistSession:false para que no lea el token
-        // de Auth que el admin dejó en localStorage (comparten dominio).
-        // Así las peticiones del jugador van siempre con la anon key.
+        // El jugador NO usa sesión de Auth: siempre va con la publishable key.
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
             auth: { persistSession: false, autoRefreshToken: false }
         });
