@@ -264,7 +264,7 @@
 
     <script>
         const SUPABASE_URL = 'https://yoakkyizazpyboxqkuhg.supabase.co';
-        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvYWtreWl6YXpweWJveHFrdWhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4MDMyNjUsImV4cCI6MjEwMjM3OTI2NX0.a99WU6PvuwwhBpf-PCodZ-gfiFM-dxEvq245_SB7i3U';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlvYWtreWl6YXBweWJveHFrdWhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4MDMyNjUsImV4cCI6MjEwMjM3OTI2NX0.a99WU6PvuwwhBpf-PCodZ-gfiFM-dxEvq245_SB7i3U';
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         function obtenerParametro(nombre) { const p = new URLSearchParams(window.location.search); return p.get(nombre) || null; }
@@ -398,7 +398,12 @@
             if (!forzar) localStorage.setItem(clave, 'visto');
         }
 
-        function cerrarBienvenida() { cerrarModal('modalBienvenida'); }
+        function cerrarBienvenida() {
+            cerrarModal('modalBienvenida');
+            // Al cerrar la bienvenida, forzar re-render del banner de estado
+            // para que el jugador siga viendo "esperando parámetros" si el admin aún no inicia.
+            if (ultimaDataPartida) actualizarBannerEstadoAdmin(ultimaDataPartida);
+        }
 
         function abrirModalPedirHablar() {
             document.getElementById('textoPedirHablar').value = '';
@@ -425,16 +430,23 @@
             document.getElementById('bannerEstadoAdmin').style.display = 'none';
         }
 
+        let ultimaDataPartida = null;
+
         function actualizarBannerEstadoAdmin(data) {
+            ultimaDataPartida = data;
             if (data.partida_iniciada) {
                 if (data.pausa) return;
                 if (typeof data.cronometro === 'number' && data.cronometro > 0) return;
+                // Partida iniciada, sin cronómetro ni pausa: el admin está jugando
+                // Si el estado es 'terminada', ocultar banner
+                if (data.estado === 'terminada') { ocultarBannerEstado(); return; }
                 ocultarBannerEstado();
                 return;
             }
+            // Partida NO iniciada: el admin está configurando
             if (Array.isArray(data.patron) && data.patron.some(function(x){return x;})) {
                 if (ultimoEstadoAdmin !== 'patron') {
-                    mostrarBannerEstado('🎯 El admin confirmó el patrón. La partida comenzará pronto…');
+                    mostrarBannerEstado('⏳ Esperando que el admin inicie la partida…');
                     ultimoEstadoAdmin = 'patron';
                 }
             } else if (Array.isArray(data.jugadores_activos) && data.jugadores_activos.length > 0) {
@@ -614,8 +626,11 @@
             } else { document.getElementById('cronometroDisplay').textContent = '--'; }
             if (typeof data.ganadores_count === 'number' && data.ganadores_count !== ultimoGanadoresCount) ultimoGanadoresCount = data.ganadores_count;
             if (data.estado === 'terminada') {
-                document.getElementById('partidaTerminadaMensaje').textContent = data.mensaje_admin || 'La partida terminó.';
+                document.getElementById('partidaTerminadaMensaje').textContent = data.mensaje_admin || 'La partida terminó. ¡Gracias por participar!';
                 document.getElementById('modalPartidaTerminada').classList.add('active');
+                // Cerrar el chat cuando el juego termina
+                var panelChat = document.getElementById('chatPanel');
+                if (panelChat) panelChat.classList.remove('activo');
             }
             if (data.mensaje_admin) {
                 const md = document.getElementById('adminMensaje');
@@ -640,8 +655,12 @@
                     document.getElementById('cantadosCount').textContent = '0';
                     actualizarUltimaBolaGrande(0); actualizarUltimasBolasScroll([]);
                     partidaYaIniciada = false; cronometroAnterior = 0; ultimoEstadoAdmin = null;
+                    ultimaDataPartida = null;
                     ocultarBannerCronometro(); ocultarBannerEstado();
                     localStorage.removeItem('bingo_bienvenida_' + SALA_ID);
+                    // Bloquear el chat de nuevo al reiniciar
+                    aplicarDesbloqueo(false);
+                    idsMensajesVistos.clear();
                     mostrarReinicioGrande();
                 })
                 .subscribe();
@@ -669,6 +688,7 @@
         function escucharDesbloqueos() {
             supabaseClient.from('chat_desbloqueos').select('*').eq('sala_id', SALA_ID).eq('jugador', miNombre).then(function(result) {
                 if (result.data && result.data.length > 0 && result.data[0].desbloqueado) aplicarDesbloqueo(true);
+                else aplicarDesbloqueo(false);
             });
             canalDesbloqueos = supabaseClient.channel('desbloqueos-jugador-' + SALA_ID)
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_desbloqueos', filter: 'sala_id=eq.' + SALA_ID }, function(payload) {
